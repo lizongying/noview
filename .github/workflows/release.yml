@@ -25,6 +25,9 @@ on:
   push:
     tags:
       - 'v*'
+    # 实测偶发会在普通分支 push 时也触发一次；显式忽略所有分支，只认 tag。
+    branches-ignore:
+      - '**'
   workflow_dispatch:
     inputs:
       tag:
@@ -40,6 +43,8 @@ permissions:
 
 jobs:
   build:
+    # 双保险：即使触发源是普通分支 push，也不构建（workflow_dispatch 除外）。
+    if: ${{ inputs.tag != '' || startsWith(github.ref_name, 'v') }}
     # 单 job 顺序构建全部 6 个平台：macOS runner 紧张时矩阵每个 job 都要抢
     # runner，观察到大量「cancelled（未分配即取消）」；改为一次只占一个
     # runner，稳定性更好。
@@ -105,7 +110,8 @@ jobs:
 
   release:
     needs: build
-    if: always() && needs.build.result == 'success'
+    if: ${{ always() && needs.build.result == 'success'
+            && (inputs.tag != '' || startsWith(github.ref_name, 'v')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -138,16 +144,28 @@ jobs:
           # administration: write，那会让 workflow 无法启动）。任何失败
           # 都不阻断发布——最坏情况是旧资产残留。
           set -uo pipefail
-          rel_json=$(gh api --retry 3 "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}") || {
-            echo "没有可清理的现存 release，跳过"
-            exit 0
-          }
+          # 用 curl 而非 gh api：runner 上的 gh 版本不支持 --retry。
+          rel_json=""
+          for i in 1 2 3 4 5; do
+            if rel_json=$(curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}"); then
+              break
+            fi
+            echo "读取现存 release 失败（第 $i 次），5s 后重试"
+            sleep 5
+          done
+          [ -n "$rel_json" ] || { echo "读不到现存 release，跳过清理"; exit 0; }
           printf '%s\n' "$rel_json" | jq -r '.assets[] | "\(.id)\t\(.name)"' | while IFS=$'\t' read -r id name; do
             case "$name" in
               *.pdb|noview-ast.zip|noview-darwin-arm64-v*)
                 echo "删除过期资产: $name"
-                gh api --retry 3 "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" -X DELETE >/dev/null \
-                  || echo "删除失败: $name"
+                curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
+                  -H "Authorization: Bearer ${GH_TOKEN}" \
+                  -H "Accept: application/vnd.github+json" \
+                  -X DELETE "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/${id}" \
+                  >/dev/null || echo "删除失败: $name"
                 ;;
             esac
           done
