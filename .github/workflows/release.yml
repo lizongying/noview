@@ -136,18 +136,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          set -euo pipefail
-          # GITHUB_TOKEN(contents: write) 有权限删除 release 资产；
-          # 本步骤放在上传前，把上一版残留清干净。
-          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
-            --jq '.assets[] | "\(.id) \(.name)"' | while read -r id name; do
-              case "$name" in
-                *.pdb|noview-ast.zip|noview-darwin-arm64-v*)
-                  echo "删除过期资产: $name"
-                  gh api "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" -X DELETE >/dev/null
-                  ;;
-              esac
-            done
+          # 用 GITHUB_TOKEN(contents: write) 删除上一版残留；release 不存在时
+          # （首次发布）跳过。清理失败不阻断发布——softprops 仍会上传新资产。
+          set -uo pipefail
+          rel_json=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" 2>/dev/null) || {
+            echo "没有现存 release，跳过清理"
+            exit 0
+          }
+          printf '%s\n' "$rel_json" | jq -r '.assets[] | "\(.id) \(.name)"' | while read -r id name; do
+            case "$name" in
+              *.pdb|noview-ast.zip|noview-darwin-arm64-v*)
+                echo "删除过期资产: $name"
+                gh api "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" -X DELETE >/dev/null || echo "删除失败: $name"
+                ;;
+            esac
+          done
+          exit 0
 
       - name: Create / update GitHub Release
         uses: softprops/action-gh-release@v2
