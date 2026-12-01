@@ -29,10 +29,13 @@ inputs:
 outputs:
   noui-dir:
     description: Absolute path to the checked-out noui package directory.
+    value: ${{ steps.paths.outputs.noui-dir }}
   ccwrap:
     description: Absolute path to noui's ccwrap.sh (C toolchain wrapper used by no build/test).
+    value: ${{ steps.paths.outputs.ccwrap }}
   noimg-dir:
     description: Absolute path to the checked-out noimg package directory.
+    value: ${{ steps.paths.outputs.noimg-dir }}
 
 runs:
   using: composite
