@@ -456,7 +456,9 @@ EOF
     say "编 noview darwin/amd64（临时去掉 GPU shim 链接）"
     local pkg="$B/pkg"
     make_pkg_no_gpu "$PKG" "$pkg"
-    build_noview_pkg "$pkg" "$B/ccwrap" "" "$DIST/$(out_name "$what")"
+    # runner 是 arm64，必须显式给 amd64 target：否则编译器按宿主 probe 出
+    # arm64 的 emit triple，链接期 clang -arch x86_64 编 .o 时架构不匹配。
+    build_noview_pkg "$pkg" "$B/ccwrap" "x86_64-apple-macos15.0" "$DIST/$(out_name "$what")"
     file "$DIST/$(out_name "$what")"
 }
 
