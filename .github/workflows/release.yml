@@ -33,7 +33,9 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: write          # softprops/action-gh-release 建/更新 release、传资产
+  administration: write    # 删除过期 release 资产需要 Administration（实测仅
+                           # contents: write 时 DELETE asset 返回 403/404）
 
 jobs:
   build:
@@ -123,16 +125,24 @@ jobs:
           sha256sum * > checksums-sha256.txt
           cat checksums-sha256.txt
 
+      - name: Create / update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist-release/*
+
       - name: 清理过期资产（旧命名 / pdb / ast.zip）
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          # 用 GITHUB_TOKEN(contents: write) 删除上一版残留；release 不存在时
-          # （首次发布）跳过。清理失败不阻断发布——softprops 仍会上传新资产。
+          # 放在发布之后：无论 softprops 是新建还是合并更新，最后都把上一版
+          # 残留裁掉，保证最终资产列表干净。需要 administration: write 权限。
           set -uo pipefail
-          rel_json=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" 2>/dev/null) || {
-            echo "没有现存 release，跳过清理"
+          rel_json=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}") || {
+            echo "读取现存 release 失败（见上方错误），跳过清理"
             exit 0
           }
           printf '%s\n' "$rel_json" | jq -r '.assets[] | "\(.id) \(.name)"' | while read -r id name; do
@@ -144,11 +154,3 @@ jobs:
             esac
           done
           exit 0
-
-      - name: Create / update GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
-          generate_release_notes: true
-          files: |
-            dist-release/*
