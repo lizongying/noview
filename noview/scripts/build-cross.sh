@@ -406,6 +406,11 @@ build_windows() {
     local pkg="$B/pkg"
     make_pkg_no_gpu "$PKG" "$pkg"
     build_noview_pkg "$pkg" "$B/ccwrap" "$target" "$DIST/$(out_name "$what")"
+    # Windows 链接器会顺带产出 .pdb。对齐 nolang build-nolang action 的
+    # windows-pdb 参数语义：默认 false = 不发布调试符号，置 true 才保留。
+    if [ "${WINDOWS_PDB:-false}" != "true" ]; then
+        rm -f "$DIST"/*.pdb
+    fi
     file "$DIST/$(out_name "$what")"
 }
 
