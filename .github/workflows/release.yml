@@ -145,29 +145,37 @@ jobs:
           # 都不阻断发布——最坏情况是旧资产残留。
           set -uo pipefail
           # 用 curl 而非 gh api：runner 上的 gh 版本不支持 --retry。
-          rel_json=""
+          # 「按 tag 取 release」接口在 tag 被移动后会短暂 404，所以改为列出
+          # releases 再筛 tag_name，并带重试。
+          api() {
+            curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" "$@"
+          }
+          rels=""
           for i in 1 2 3 4 5; do
-            if rel_json=$(curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
-                -H "Authorization: Bearer ${GH_TOKEN}" \
-                -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}"); then
+            if rels=$(api "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases?per_page=100"); then
               break
             fi
-            echo "读取现存 release 失败（第 $i 次），5s 后重试"
+            echo "列出 releases 失败（第 $i 次），5s 后重试"
             sleep 5
           done
-          [ -n "$rel_json" ] || { echo "读不到现存 release，跳过清理"; exit 0; }
-          printf '%s\n' "$rel_json" | jq -r '.assets[] | "\(.id)\t\(.name)"' | while IFS=$'\t' read -r id name; do
-            case "$name" in
-              *.pdb|noview-ast.zip|noview-darwin-arm64-v*)
-                echo "删除过期资产: $name"
-                curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
-                  -H "Authorization: Bearer ${GH_TOKEN}" \
-                  -H "Accept: application/vnd.github+json" \
-                  -X DELETE "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/${id}" \
-                  >/dev/null || echo "删除失败: $name"
-                ;;
-            esac
+          [ -n "$rels" ] || { echo "列不出 releases，跳过清理"; exit 0; }
+          printf '%s' "$rels" | jq -r --arg t "$TAG" '.[] | select(.tag_name == $t) | .id' | while read -r rid; do
+            [ -n "$rid" ] || continue
+            assets=$(api "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${rid}/assets") || {
+              echo "读取 release ${rid} 的资产失败，跳过"
+              continue
+            }
+            printf '%s' "$assets" | jq -r '.[] | "\(.id)\t\(.name)"' | while IFS=$'\t' read -r id name; do
+              case "$name" in
+                *.pdb|noview-ast.zip|noview-darwin-arm64-v*)
+                  echo "删除过期资产: $name"
+                  api -X DELETE "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/${id}" \
+                    >/dev/null || echo "删除失败: $name"
+                  ;;
+              esac
+            done
           done
 
       - name: Create / update GitHub Release
