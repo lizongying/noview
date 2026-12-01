@@ -1,0 +1,8 @@
+; Export declarations — noview 对外纯逻辑 API
+@ /src/core.img-supported
+@ /src/core.img-load
+@ /src/core.img-load-tex
+@ /src/core.list-images
+@ /src/core.find-image
+@ /src/core.clamp-zoom
+@ /src/core.fit-rect

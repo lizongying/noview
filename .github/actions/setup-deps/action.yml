@@ -1,0 +1,87 @@
+name: Setup noview deps
+description: >-
+  Fetch the pinned noui / noimg sources that noview depends on and point
+  workspace.noml at them. The package manifest references
+  noui@github.com/lizongying/nolang:v0.4.42 and
+  noimg@github.com/lizongying/notools:v0.1.53, but upstream releases do not
+  publish every <tool>-ast.zip asset yet (noui-ast.zip is missing from the
+  nolang v0.4.42 release), so CI resolves both dependencies to local source
+  checkouts instead of downloading AST archives.
+
+branding:
+  icon: package
+  color: green
+
+inputs:
+  nolang-ref:
+    description: 'Tag/SHA of lizongying/nolang that contains the noui package.'
+    required: false
+    default: v0.4.42
+  notools-ref:
+    description: 'Tag/SHA of lizongying/notools that contains the noimg package.'
+    required: false
+    default: v0.1.53
+  workspace-root:
+    description: 'Repository root that holds workspace.noml.'
+    required: false
+    default: ${{ github.workspace }}
+
+outputs:
+  noui-dir:
+    description: Absolute path to the checked-out noui package directory.
+  ccwrap:
+    description: Absolute path to noui's ccwrap.sh (C toolchain wrapper used by no build/test).
+  noimg-dir:
+    description: Absolute path to the checked-out noimg package directory.
+
+runs:
+  using: composite
+  steps:
+    - name: Clone pinned dependency sources
+      shell: bash
+      env:
+        NOLANG_REF: ${{ inputs.nolang-ref }}
+        NOTOOLS_REF: ${{ inputs.notools-ref }}
+        ROOT: ${{ inputs.workspace-root }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$ROOT/_deps"
+        git clone --depth 1 --branch "$NOLANG_REF" \
+          https://github.com/lizongying/nolang.git "$ROOT/_deps/nolang"
+        git clone --depth 1 --branch "$NOTOOLS_REF" \
+          https://github.com/lizongying/notools.git "$ROOT/_deps/notools"
+
+        NOUI_DIR="$ROOT/_deps/nolang/noui"
+        NOIMG_DIR="$ROOT/_deps/notools/noimg"
+        [ -f "$NOUI_DIR/package.noml" ] || { echo "::error::noui package not found at $NOUI_DIR"; exit 1; }
+        [ -f "$NOUI_DIR/ccwrap.sh" ]   || { echo "::error::ccwrap.sh not found in $NOUI_DIR"; exit 1; }
+        [ -f "$NOIMG_DIR/package.noml" ] || { echo "::error::noimg package not found at $NOIMG_DIR"; exit 1; }
+
+    - name: Point workspace.noml at the local checkouts
+      shell: bash
+      env:
+        ROOT: ${{ inputs.workspace-root }}
+      run: |
+        set -euo pipefail
+        # 与本地开发的 workspace.noml 同样的语义，只是路径换成 CI 的 _deps 检出。
+        {
+          echo "{"
+          echo "  noview: './noview'"
+          echo "  ; CI checkouts — see .github/actions/setup-deps/action.yml"
+          echo "  noui: './_deps/nolang/noui'"
+          echo "  noimg: './_deps/notools/noimg'"
+          echo "}"
+        } > "$ROOT/workspace.noml"
+        cat "$ROOT/workspace.noml"
+
+    - name: Export paths
+      id: paths
+      shell: bash
+      env:
+        ROOT: ${{ inputs.workspace-root }}
+      run: |
+        {
+          echo "noui-dir=$ROOT/_deps/nolang/noui"
+          echo "ccwrap=$ROOT/_deps/nolang/noui/ccwrap.sh"
+          echo "noimg-dir=$ROOT/_deps/notools/noimg"
+        } >> "$GITHUB_OUTPUT"

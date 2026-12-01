@@ -1,0 +1,140 @@
+name: Release
+
+# Tag push (vX.Y.Z) 或手动触发时发布 GitHub Release。
+#
+# noview 是 GUI 程序：链接 noui 的两个 C shim 静态库（libnoui-shim /
+# libnoui-gpu-shim，依赖 SDL3 + SDL3_ttf）与 noimg。这些 shim 目前只有
+# macOS 版能在 runner 上直接编出来（noui/build-shims.sh），所以首版只发
+# macOS Apple Silicon 二进制 + 平台无关的 noview-ast.zip；补 amd64/Linux/
+# Windows 需要像 noui/scripts/build-cross.sh 那样交叉编译 SDL3/shim，
+# 后续按需扩展 matrix.include。
+#
+# 依赖解析同 test.yml：setup-deps 检出固定 tag 的 noui/noimg 源码并覆写
+# workspace.noml（上游未发齐 <tool>-ast.zip）。
+#
+# 手动触发用途：给已存在的 tag 补发/补传 assets。tag_name 取
+# inputs.tag || github.ref_name，softprops 会更新该 tag 对应的 Release。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布/更新的 tag（如 v0.1.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest   # Apple Silicon
+            arch: arm64
+            target: darwin-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+
+      - uses: ./.github/actions/setup-nolang
+        with:
+          version: latest
+
+      - name: Install LLVM + SDL3 + TTF + zig (brew)
+        run: brew install llvm sdl3 sdl3_ttf zig
+
+      - uses: ./.github/actions/setup-deps
+        id: deps
+
+      - name: Build noui shims (render + gpu)
+        run: |
+          cd ${{ steps.deps.outputs.noui-dir }}
+          chmod +x build-shims.sh ccwrap.sh
+          ./build-shims.sh
+
+      - name: Resolve tag and version
+        id: ver
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build noview (${{ matrix.target }})
+        env:
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          set -e
+          mkdir -p dist
+          no build -cc ${{ steps.deps.outputs.ccwrap }} \
+            -o "dist/noview-${{ matrix.target }}-v${VER}" noview
+          ls -lh dist
+
+      - name: Headless smoke test
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          NOVIEW_VERBOSE: '1'
+          NOVIEW_MAX_FRAMES: '2'
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          set -e
+          "./dist/noview-${{ matrix.target }}-v${VER}" noview/tests/fixtures/pixel.png | tee smoke.log
+          grep -q "tex=1" smoke.log
+          grep -q "bye" smoke.log
+
+      - name: Pack AST (noview-ast.zip, for `no add`)
+        run: |
+          set -e
+          no pack -o dist/noview-ast.zip noview
+          ls -lh dist/noview-ast.zip
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: noview-${{ matrix.arch }}
+          path: |
+            dist/noview-${{ matrix.target }}-v${{ steps.ver.outputs.version }}
+            dist/noview-ast.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Stage assets + checksums
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          find artifacts -type f -exec cp -n {} dist-release/ \;
+          cd dist-release
+          ls -lh
+          sha256sum * > checksums-sha256.txt
+          cat checksums-sha256.txt
+
+      - name: Create / update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist-release/*

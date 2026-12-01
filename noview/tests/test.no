@@ -1,0 +1,115 @@
+; noview 核心逻辑测试：格式识别、布局几何、缩放夹取、noimg 解码往返。
+; 运行：no test noview/tests
+
+# /src/core
+# noimg/src/image
+# noimg/src/image.new
+# noimg/src/png.save
+
+print('=== noview core tests ===')
+
+; ---- 扩展名识别（大小写不敏感）----
+r1 = img-supported('photo.PNG') && img-supported('a.jpg') && img-supported('b.jpeg') && img-supported('c.bmp')
+r2 = img-supported('d.tiff') && img-supported('e.webp') && img-supported('f.gif') && img-supported('g.pnm')
+r3 = img-supported('h.tga') && img-supported('i.pam') && img-supported('j.PPM')
+r4 = (! img-supported('k.txt')) && (! img-supported('noext'))
+
+; ---- f64 → 定点 ----
+r5 = f-to-fixed(100.0) == 10000 && f-to-fixed(-50.0) == -5000 && f-to-fixed(0.0) == 0
+
+; ---- 缩放夹取 ----
+r6 = clamp-zoom(0.01) == 0.05 && clamp-zoom(99.0) == 20.0 && clamp-zoom(2.5) == 2.5
+
+; ---- contain 布局：800x600 放进 400x300，正好铺满 ----
+ax, ay, aw, ah = fit-rect(800, 600, 400, 300, 1.0, 0.0, 0.0, 0)
+r7 = ax == 0 && ay == 0 && aw == 40000 && ah == 30000
+
+; ---- 小图居中放大到适配边 ----
+bx, by, bw, bh = fit-rect(100, 100, 400, 300, 1.0, 0.0, 0.0, 0)
+r8 = bx == 5000 && by == 0 && bw == 30000 && bh == 30000
+
+; ---- zoom=2：超出窗口，中心对齐 ----
+cx, cy, cw, ch = fit-rect(800, 600, 400, 300, 2.0, 0.0, 0.0, 0)
+r9 = cx == -20000 && cy == -15000 && cw == 80000 && ch == 60000
+
+; ---- 旋转 90°：外接盒宽高互换后重新居中 ----
+dx, dy, dw, dh = fit-rect(800, 600, 400, 300, 1.0, 0.0, 0.0, 1)
+r10 = dx == 5000 && dy == -5000 && dw == 30000 && dh == 40000
+
+; ---- noimg PNG 解码往返 ----
+mk = path{
+    p: 'noview/tmp'
+}
+_ = mk.make-dir()
+img = image.new(4, 3, 3)
+saved = png.save('noview/tmp/noview-test.png', img)
+r11 = saved
+loaded = img-load('noview/tmp/noview-test.png')
+lok = 0
+lw = 0
+lh = 0
+loaded: {
+    ok -> {
+        lw = it.width
+        lh = it.height
+        lok = 1
+    }
+
+    -> _
+}
+r12 = lok == 1 && lw == 4 && lh == 3
+
+; ---- 不支持的扩展名返回 nil ----
+bad = img-load('noview/tmp/definitely-missing.txt')
+bis = 0
+bad: {
+    nil -> bis = 1
+
+    -> _
+}
+r13 = bis == 1
+
+; ---- 目录列举：只收图片、拼完整路径、按字典序 ----
+lm = path{
+    p: 'noview/tmp/noview-list'
+}
+_ = lm.make-dir()
+ia = image.new(2, 2, 3)
+_ = png.save('noview/tmp/noview-list/a.png', ia)
+_ = png.save('noview/tmp/noview-list/b.png', ia)
+_ = fs.write-file('noview/tmp/noview-list/c.txt', [])
+names = list-images('noview/tmp/noview-list')
+r14 = names.len() == 2
+n0 = ''
+nv0 = names.at(0)
+nv0: {
+    ok -> n0 = it
+
+    -> _
+}
+n1 = ''
+nv1 = names.at(1)
+nv1: {
+    ok -> n1 = it
+
+    -> _
+}
+r15 = n0 == 'noview/tmp/noview-list/a.png' && n1 == 'noview/tmp/noview-list/b.png'
+
+; ---- 清理测试产物 ----
+_ = fs.remove('noview/tmp/noview-test.png')
+_ = fs.remove('noview/tmp/noview-list/a.png')
+_ = fs.remove('noview/tmp/noview-list/b.png')
+_ = fs.remove('noview/tmp/noview-list/c.txt')
+_ = fs.rmdir('noview/tmp/noview-list')
+
+all-ok = r1 && r2 && r3 && r4 && r5 && r6 && r7 && r8 && r9 && r10 && r11 && r12 && r13 && r14 && r15
+print('ext={r1}{r2}{r3}{r4} fixed={r5} zoom={r6} fit={r7}{r8}{r9}{r10} decode={r11}{r12} nil={r13} list={r14}{r15}')
+print('all-ok={all-ok}')
+(all-ok) -> {
+    print('ALL TESTS PASSED')
+}
+(! all-ok) -> {
+    print('SOME TESTS FAILED')
+    exit(1)
+}

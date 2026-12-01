@@ -1,0 +1,321 @@
+; noview 核心逻辑：图片格式分派、纹理装载、目录列举与布局计算。
+; 全部是纯函数：不读取模块全局状态，输入只读、结果走命名输出参数。
+;
+; 依赖：
+;   noui  —— app-img-load / app-img-w / app-img-h（PNG 纹理入口）
+;   noimg —— 各格式的 load，以及 png.save（非 PNG 先转存临时 PNG）
+
+# noui/src/app
+# noimg/src/image
+# noimg/src/pam.load
+# noimg/src/bmp.load
+# noimg/src/gif.load
+# noimg/src/jpeg.load
+# noimg/src/png.load
+# noimg/src/png.save
+# noimg/src/pnm.load
+# noimg/src/tga.load
+# noimg/src/tiff.load
+# noimg/src/webp.load
+
+; 文件名是否是本查看器支持的图片（大小写不敏感）。
+img-supported = (name str) (yes bool) {
+    low = name.to-lower()
+    yes = false
+    (low.ends-with('.png')) -> {
+        yes = true
+    }
+    (low.ends-with('.jpg')) -> {
+        yes = true
+    }
+    (low.ends-with('.jpeg')) -> {
+        yes = true
+    }
+    (low.ends-with('.bmp')) -> {
+        yes = true
+    }
+    (low.ends-with('.tif')) -> {
+        yes = true
+    }
+    (low.ends-with('.tiff')) -> {
+        yes = true
+    }
+    (low.ends-with('.webp')) -> {
+        yes = true
+    }
+    (low.ends-with('.gif')) -> {
+        yes = true
+    }
+    (low.ends-with('.pnm')) -> {
+        yes = true
+    }
+    (low.ends-with('.ppm')) -> {
+        yes = true
+    }
+    (low.ends-with('.pgm')) -> {
+        yes = true
+    }
+    (low.ends-with('.pbm')) -> {
+        yes = true
+    }
+    (low.ends-with('.tga')) -> {
+        yes = true
+    }
+    (low.ends-with('.pam')) -> {
+        yes = true
+    }
+    yes
+}
+
+; 按扩展名把文件解码成 image。无法识别的扩展名返回 nil。
+img-load = (path str) (img ?image) {
+    low = path.to-lower()
+    img = nil
+    (low.ends-with('.png')) -> {
+        img = png.load(path)
+    }
+    (low.ends-with('.jpg')) -> {
+        img = jpeg.load(path)
+    }
+    (low.ends-with('.jpeg')) -> {
+        img = jpeg.load(path)
+    }
+    (low.ends-with('.bmp')) -> {
+        img = bmp.load(path)
+    }
+    (low.ends-with('.tif')) -> {
+        img = tiff.load(path)
+    }
+    (low.ends-with('.tiff')) -> {
+        img = tiff.load(path)
+    }
+    (low.ends-with('.webp')) -> {
+        img = webp.load(path)
+    }
+    (low.ends-with('.gif')) -> {
+        img = gif.load(path)
+    }
+    (low.ends-with('.pnm')) -> {
+        img = pnm.load(path)
+    }
+    (low.ends-with('.ppm')) -> {
+        img = pnm.load(path)
+    }
+    (low.ends-with('.pgm')) -> {
+        img = pnm.load(path)
+    }
+    (low.ends-with('.pbm')) -> {
+        img = pnm.load(path)
+    }
+    (low.ends-with('.tga')) -> {
+        img = tga.load(path)
+    }
+    (low.ends-with('.pam')) -> {
+        img = pam.load(path)
+    }
+}
+
+; 装载成 noui 纹理 id。PNG 直接进 shim；其余格式先用 noimg 解码，
+; 再 png.save 到调用方给的临时路径（shim 只认 PNG）。失败返回 0。
+img-load-tex = (path str, tmp str) (tid i64) {
+    low = path.to-lower()
+    tid = 0
+    (low.ends-with('.png')) -> {
+        tid = app-img-load(path)
+        return
+    }
+    im = img-load(path)
+    im: {
+        ok -> {
+            saved = png.save(tmp, it)
+            (saved) -> {
+                tid = app-img-load(tmp)
+            }
+        }
+
+        -> _
+    }
+}
+
+; 字符串列表插入排序（str.compare 字典序，原地交换）。
+; 不用 vec.asc()：它對 []str 會呼叫不存在的 @str_cmp 運行時。
+sort-strings = (v []str) {
+    n = v.len()
+    i <- [1..n): {
+        j = i-sub(i, 1)
+        !! {
+            stop = 0
+            (j < 0) -> {
+                stop = 1
+            }
+            (stop == 0) -> {
+                av = v.at(j)
+                a = ''
+                av: {
+                    ok -> a = it
+
+                    -> _
+                }
+                bv = v.at(i-add(j, 1))
+                b = ''
+                bv: {
+                    ok -> b = it
+
+                    -> _
+                }
+                (a.compare(b) <= 0) -> {
+                    stop = 1
+                }
+            }
+            (stop == 1) -> {
+                break
+            }
+            v.swap(j, i-add(j, 1))
+            j = i-sub(j, 1)
+        }
+    }
+}
+
+; 列出目录里所有受支持图片的完整路径，按字典序排序。
+list-images = (dir str) (out []str) {
+    entries = fs.list-dir(dir)
+    result []str
+    prefix = dir
+    (! prefix.ends-with('/')) -> {
+        prefix = prefix - '/'
+    }
+    i <- [0..entries.len()): {
+        ev = entries.at(i)
+        nm = ''
+        ev: {
+            ok -> nm = it
+
+            -> _
+        }
+        (img-supported(nm)) -> {
+            result.push(prefix - nm)
+        }
+    }
+    sort-strings(result)
+    out = result
+}
+
+; 在 paths 里找 target（完整路径）或 base（文件名）的下标；找不到返回 0。
+find-image = (paths []str, target str, base str) (idx i64) {
+    idx = 0
+    found = 0
+    i <- [0..paths.len()): {
+        pv = paths.at(i)
+        s = ''
+        pv: {
+            ok -> s = it
+
+            -> _
+        }
+        (s == target) -> {
+            idx = i
+            found = 1
+        }
+    }
+    (found == 0) -> {
+        j <- [0..paths.len()): {
+            pw = paths.at(j)
+            s2 = ''
+            pw: {
+                ok -> s2 = it
+
+                -> _
+            }
+            pp = path{
+                p: s2
+            }
+            b2 = pp.base()
+            (b2 == base) -> {
+                idx = j
+                found = 1
+            }
+        }
+    }
+    idx
+}
+
+; ---- 整數算術包裝：Nolang 的 + - * / 會產出 option（溢出/除零），
+; 這裡統一解包成普通值，失敗時回退到第一個操作數（呼叫方保證不越界）。
+; f64 的加減乘除不會產生 option（溢出為 inf），可直接使用。----
+i-add = (a i64, b i64) (r i64) {
+    x = a + b: {
+        ok -> it
+
+        -> a
+    }
+    r = x
+}
+
+i-sub = (a i64, b i64) (r i64) {
+    x = a - b: {
+        ok -> it
+
+        -> a
+    }
+    r = x
+}
+
+i-mul = (a i64, b i64) (r i64) {
+    x = a * b: {
+        ok -> it
+
+        -> a
+    }
+    r = x
+}
+
+; 缩放倍率限制在 [0.05, 20]。
+clamp-zoom = (z f64) (r f64) {
+    r = z
+    (z < 0.05) -> {
+        r = 0.05
+    }
+    (z > 20.0) -> {
+        r = 20.0
+    }
+}
+
+; f64 转定点（像素 * 100），截断取整。
+f-to-fixed = (v f64) (r i64) {
+    r = (v * 100.0).to-i64()
+}
+
+; contain 布局：整图缩放适应窗口，再乘 zoom、加平移。
+; rot=1 表示当前画面旋转了 90°/270°，此时外接盒宽高互换。
+; 返回值全部是定点坐标（像素 * 100）。
+fit-rect = (iw i64, ih i64, ww i64, wh i64, zoom f64, pan-x f64, pan-y f64, rot i64) (dx i64, dy i64, dw i64, dh i64) {
+    dx = 0
+    dy = 0
+    dw = 0
+    dh = 0
+    ((iw <= 0) || (ih <= 0) || (ww <= 0) || (wh <= 0)) -> return
+    fiw = iw.to-f64()
+    fih = ih.to-f64()
+    fww = ww.to-f64()
+    fhh = wh.to-f64()
+    sx = fww / fiw
+    sy = fhh / fih
+    sc = sx
+    (sy < sx) -> {
+        sc = sy
+    }
+    sc = sc * zoom
+    ddw = fiw * sc
+    ddh = fih * sc
+    (rot == 1) -> {
+        t = ddw
+        ddw = ddh
+        ddh = t
+    }
+    cx = fww / 2.0 + pan-x
+    cy = fhh / 2.0 + pan-y
+    dx = f-to-fixed(cx - ddw / 2.0)
+    dy = f-to-fixed(cy - ddh / 2.0)
+    dw = f-to-fixed(ddw)
+    dh = f-to-fixed(ddh)
+}

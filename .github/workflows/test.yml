@@ -1,0 +1,68 @@
+name: Test
+
+# noview CI：在 macOS runner 上跑 fmt / test / build / 无头冒烟。
+#
+# noview 依赖 noui（GUI shim，需 SDL3 + SDL3_ttf + clang）与 noimg（解码）。
+# 上游 release 尚未发齐 <tool>-ast.zip（nolang v0.4.42 缺 noui-ast.zip），
+# 故 setup-deps 直接检出两个固定 tag 的源码，并改写 workspace.noml 指向本地覆写。
+# shim 静态库由 noui/build-shims.sh 在本机编译；测试与构建统一走 ccwrap.sh。
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-nolang
+        with:
+          version: latest
+
+      - name: Install LLVM + SDL3 + TTF + zig (brew)
+        run: brew install llvm sdl3 sdl3_ttf zig
+
+      - name: Verify toolchain paths
+        run: |
+          /opt/homebrew/opt/llvm/bin/clang --version
+          ls /opt/homebrew/opt/sdl3/include/SDL3/SDL.h
+          ls /opt/homebrew/opt/sdl3_ttf/include/SDL3_ttf/SDL_ttf.h
+          no version
+
+      - uses: ./.github/actions/setup-deps
+        id: deps
+
+      - name: Build noui shims (render + gpu)
+        run: |
+          cd ${{ steps.deps.outputs.noui-dir }}
+          chmod +x build-shims.sh ccwrap.sh
+          ./build-shims.sh
+          ls -lh dist
+
+      - name: Format sources
+        run: no fmt -w noview
+
+      - name: Unit tests
+        run: no test -cc ${{ steps.deps.outputs.ccwrap }} noview/tests
+
+      - name: Build noview
+        run: no build -cc ${{ steps.deps.outputs.ccwrap }} noview
+
+      - name: Headless smoke test
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+          NOVIEW_VERBOSE: '1'
+          NOVIEW_MAX_FRAMES: '2'
+        run: |
+          set -e
+          ./noview/dist/noview noview/tests/fixtures/pixel.png | tee smoke.log
+          grep -q "tex=1" smoke.log
+          grep -q "bye" smoke.log

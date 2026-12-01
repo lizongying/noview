@@ -1,0 +1,335 @@
+; noview — 用 Nolang 写的极简图片查看器。
+;
+; 架构同 noui 纵切面：MIR 后端不支持在函数内访问全局 vec，
+; 所以 UI 状态全部是顶层标量变量，由顶层主循环读写；
+; 纯计算（格式分派 / 目录扫描 / 布局）放在 src/core.no。
+;
+; 操作：←/→ 切换图片 · 滚轮缩放 · 拖动平移 · R 旋转 · F 翻转 ·
+;       0/空格 复位视图 · ESC/q 退出 · 可拖入图片文件。
+
+# noui/src/app
+# noui/src/cmp-scene
+# /src/core
+
+TMP-DIR = 'noview/tmp'
+TMP-PNG = 'noview/tmp/noview-current.png'
+
+C-BG = 0x1e1e28ff
+C-PANEL = 0x2a2a3aff
+C-TEXT = 0xe8e8f0ff
+C-HINT = 0x9aa0b4ff
+
+KC-ESC = 27.0
+KC-Q = 113.0
+KC-R = 114.0
+KC-F = 102.0
+KC-ZERO = 48.0
+KC-SPACE = 32.0
+KC-LEFT = 1073741904.0
+KC-RIGHT = 1073741903.0
+
+USAGE = 'usage: noview <image-file>'
+
+print('noview · a tiny image viewer')
+
+argv = os.args()
+argc = argv.len()
+(argc < 2) -> {
+    print(USAGE)
+    exit(1)
+}
+
+start-path = ''
+start-opt = argv.at(1)
+start-opt: {
+    ok -> start-path = it
+
+    -> _
+}
+
+SP = path{
+    p: start-path
+}
+BASE-NAME = SP.base()
+DIR-NAME = SP.dir()
+(fs.is-dir(start-path)) -> {
+    DIR-NAME = start-path
+    BASE-NAME = ''
+}
+PATHS = list-images(DIR-NAME)
+IDX = find-image(PATHS, start-path, BASE-NAME)
+
+TEX = 0
+IW = 0
+IH = 0
+ZOOM = 1.0
+PAN-X = 0.0
+PAN-Y = 0.0
+ANGLE = 0
+FLIP = 0
+ROT = 0
+DRAG = 0
+LAST-X = 0.0
+LAST-Y = 0.0
+QUIT = 0
+NEED-LOAD = 1
+frames = 0
+BASE = ''
+cur = ''
+N-POS = 0
+N-TOTAL = PATHS.len()
+STATUS = ''
+
+mf-str = env.get-with-default('NOVIEW_MAX_FRAMES', '0')
+mf-opt = mf-str.to-i64()
+max-frames = 0
+mf-opt: {
+    ok -> max-frames = it
+
+    -> _
+}
+
+verbose = env.get-with-default('NOVIEW_VERBOSE', '0')
+
+mk = path{
+    p: TMP-DIR
+}
+_ = mk.make-dir()
+
+ok = app-init('noview')
+(ok != 0) -> {
+    print('window init failed')
+    exit(1)
+}
+
+!! {
+
+    ; ---- 事件泵：一轮把队列抽干 ----
+    !! {
+        t, ex, ey = app-poll()
+        (t == 0) -> {
+            break
+        }
+        (t == 1) -> {
+            QUIT = 1
+        }
+
+        (t == 4) -> {
+            kc = ex
+            (kc == KC-ESC) -> {
+                QUIT = 1
+            }
+            (kc == KC-Q) -> {
+                QUIT = 1
+            }
+            (kc == KC-LEFT) -> {
+                (N-TOTAL > 0) -> {
+                    (IDX > 0) -> {
+                        IDX = i-sub(IDX, 1)
+                    }
+                    (IDX <= 0) -> {
+                        IDX = i-sub(N-TOTAL, 1)
+                    }
+                    NEED-LOAD = 1
+                }
+            }
+            (kc == KC-RIGHT) -> {
+                (N-TOTAL > 0) -> {
+                    lim = i-sub(N-TOTAL, 1)
+                    (IDX < lim) -> {
+                        IDX = i-add(IDX, 1)
+                    }
+                    (IDX >= lim) -> {
+                        IDX = 0
+                    }
+                    NEED-LOAD = 1
+                }
+            }
+            (kc == KC-R) -> {
+                na = i-add(ANGLE, 90)
+                (na >= 360) -> {
+                    na = 0
+                }
+                ANGLE = na
+                ROT = 0
+                ((ANGLE == 90) || (ANGLE == 270)) -> {
+                    ROT = 1
+                }
+            }
+            (kc == KC-F) -> {
+                ((FLIP & 1) == 0) -> {
+                    FLIP = i-add(FLIP, 1)
+                }
+                ((FLIP & 1) == 1) -> {
+                    FLIP = i-sub(FLIP, 1)
+                }
+            }
+            (kc == KC-ZERO) -> {
+                ZOOM = 1.0
+                PAN-X = 0.0
+                PAN-Y = 0.0
+                ANGLE = 0
+                FLIP = 0
+                ROT = 0
+            }
+            (kc == KC-SPACE) -> {
+                ZOOM = 1.0
+                PAN-X = 0.0
+                PAN-Y = 0.0
+                ANGLE = 0
+                FLIP = 0
+                ROT = 0
+            }
+        }
+
+        (t == 5) -> {
+            d = app-wheel()
+            (d < 0) -> {
+                ZOOM = clamp-zoom(ZOOM * 1.2)
+            }
+            (d > 0) -> {
+                ZOOM = clamp-zoom(ZOOM / 1.2)
+            }
+        }
+
+        (t == 2) -> {
+            DRAG = 1
+            LAST-X = ex
+            LAST-Y = ey
+        }
+
+        (t == 3) -> {
+            (DRAG == 1) -> {
+                PAN-X = PAN-X + (ex - LAST-X)
+                PAN-Y = PAN-Y + (ey - LAST-Y)
+                LAST-X = ex
+                LAST-Y = ey
+            }
+        }
+
+        (t == 6) -> {
+            DRAG = 0
+        }
+
+        (t == 19) -> {
+            dp = app-drop()
+            (dp != '') -> {
+                found = 0
+                m <- [0..PATHS.len()): {
+                    pv = PATHS.at(m)
+                    ps = ''
+                    pv: {
+                        ok -> ps = it
+
+                        -> _
+                    }
+                    (ps == dp) -> {
+                        IDX = m
+                        found = 1
+                    }
+                }
+                (found == 0) -> {
+                    PATHS.push(dp)
+                    IDX = i-sub(PATHS.len(), 1)
+                    N-TOTAL = PATHS.len()
+                }
+                NEED-LOAD = 1
+            }
+        }
+    }
+
+    (QUIT == 1) -> {
+        break
+    }
+
+    ; ---- 按需装载当前图片 ----
+    (NEED-LOAD == 1) -> {
+        NEED-LOAD = 0
+        cv = PATHS.at(IDX)
+        cur = start-path
+        cv: {
+            ok -> cur = it
+
+            -> _
+        }
+        TEX = img-load-tex(cur, TMP-PNG)
+        (TEX > 0) -> {
+            IW = app-img-w(TEX)
+            IH = app-img-h(TEX)
+            CP = path{
+                p: cur
+            }
+            BASE = CP.base()
+            N-POS = i-add(IDX, 1)
+            N-TOTAL = PATHS.len()
+            ZOOM = 1.0
+            PAN-X = 0.0
+            PAN-Y = 0.0
+            ANGLE = 0
+            FLIP = 0
+            ROT = 0
+        }
+        (TEX <= 0) -> {
+            IW = 0
+            IH = 0
+            BASE = cur
+            STATUS = 'cannot decode {cur}'
+        }
+        (verbose == '1') -> {
+            print('load cur={cur} tex={TEX} size={IW}x{IH} pos={N-POS}/{N-TOTAL}')
+        }
+    }
+
+    ; ---- 渲染一帧 ----
+    WW, WH = app-window-size()
+    WF = i-mul(WW, 100)
+    HF = i-mul(WH, 100)
+
+    PCT = (ZOOM * 100.0).to-i64()
+    (TEX > 0) -> {
+        STATUS = '{BASE}  {IW}x{IH}  {PCT}%  {N-POS}/{N-TOTAL}  {ANGLE}'
+    }
+    (TEX <= 0) -> {
+        (STATUS == '') -> {
+            STATUS = 'no image'
+        }
+    }
+
+    cs-clear()
+    cs-emit-fill(0, 0, WF, HF, C-BG)
+
+    (TEX > 0) -> {
+        DX, DY, DW, DH = fit-rect(IW, IH, WW, WH, ZOOM, PAN-X, PAN-Y, ROT)
+        (ANGLE == 0) -> {
+            cs-emit-img(DX, DY, DW, DH, TEX)
+        }
+        (ANGLE != 0) -> {
+            cs-emit-img-rot(DX, DY, DW, DH, TEX, i-mul(ANGLE, 100), FLIP)
+        }
+    }
+    (TEX <= 0) -> {
+        MSG = 'no supported image'
+        (PATHS.len() == 0) -> {
+            MSG = 'no images in {DIR-NAME}'
+        }
+        cs-emit-text(2000, 20000, C-TEXT, MSG)
+    }
+
+    cs-emit-fill(0, i-sub(HF, 4000), WF, 4000, C-PANEL)
+    cs-emit-text-left(1600, i-sub(HF, 3000), WF, 2400, STATUS, C-TEXT)
+    cs-emit-text(1600, 1200, C-HINT, 'noview · left/right browse · wheel zoom · drag pan · R rotate · F flip · 0 reset · ESC quit')
+
+    app-frame()
+    app-delay(16)
+
+    frames = i-add(frames, 1)
+    (max-frames > 0) -> {
+        (frames >= max-frames) -> {
+            QUIT = 1
+        }
+    }
+}
+
+app-shutdown()
+_ = fs.remove(TMP-PNG)
+print('bye')
