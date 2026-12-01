@@ -10,10 +10,10 @@ name: Release
 #   windows-amd64  zig 交叉 + SDL3/ttf mingw 预编译包
 #   windows-arm64  zig 交叉 + SDL3/ttf VC.zip arm64 库（MSVC COFF）
 #
-# 交叉逻辑全部在 noview/scripts/build-cross.sh（移植自 noui 的 6 平台脚本），
-# 每个 job 只编自己的 target；Windows 额外产出 SDL3 / SDL3_ttf 运行时 DLL
-# 作为同 target 的附带资产。GPU 仅 darwin/arm64 可用，其余平台用临时
-# package.noml 去掉 noui-gpu-shim 链接。
+# 交叉逻辑全部在 noview/scripts/build-cross.sh（移植自 noui 的 6 平台脚本）；
+# 单个 job 里按顺序构建（`build-cross.sh <ver> all`）。Windows 额外产出
+# SDL3 / SDL3_ttf 运行时 DLL 作为附带资产。GPU 仅 darwin/arm64 可用，其余
+# 平台用临时 package.noml 去掉 noui-gpu-shim 链接。
 #
 # 依赖解析同 test.yml：setup-deps 检出固定 tag 的 noui/noimg 源码并覆写
 # workspace.noml（上游未发齐 <tool>-ast.zip）。
@@ -37,18 +37,11 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: darwin-arm64,   os: macos-latest, smoke: true }
-          - { target: darwin-amd64,   os: macos-latest }
-          - { target: linux-amd64,    os: macos-latest }
-          - { target: linux-arm64,    os: macos-latest }
-          - { target: windows-amd64,  os: macos-latest }
-          - { target: windows-arm64,  os: macos-latest }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # 单 job 顺序构建全部 6 个平台：macOS runner 紧张时矩阵每个 job 都要抢
+    # runner，观察到大量「cancelled（未分配即取消）」；改为一次只占一个
+    # runner，稳定性更好。
+    runs-on: macos-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,18 +67,17 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Build noview (${{ matrix.target }})
+      - name: Build noview (all 6 platforms)
         env:
           VER: ${{ steps.ver.outputs.version }}
           NOUI_SRC: ${{ steps.deps.outputs.noui-dir }}
         run: |
           set -e
           chmod +x noview/scripts/build-cross.sh
-          noview/scripts/build-cross.sh "$VER" "${{ matrix.target }}"
-          ls -lh noview/dist/noview-* | tail -20
+          noview/scripts/build-cross.sh "$VER" all
+          ls -lh noview/dist | tail -30
 
       - name: Headless smoke test (darwin-arm64)
-        if: matrix.smoke
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
@@ -101,7 +93,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: noview-${{ matrix.target }}
+          name: noview-all
           path: |
             noview/dist/noview-*
             noview/dist/SDL3-*.dll
