@@ -7,12 +7,12 @@ name: Release
 #   darwin-amd64   Apple clang -arch x86_64 + 源码静态库（Metal framework）
 #   linux-amd64    zig 交叉 + 源码静态库（dummy/offscreen，SDL_Render 回退）
 #   linux-arm64    同上
-#   windows-amd64  zig 交叉 + SDL3/ttf mingw 预编译包
-#   windows-arm64  zig 交叉 + SDL3/ttf VC.zip arm64 库（MSVC COFF）
+#   windows-amd64  zig 交叉 + 源码静态编 SDL3/SDL_ttf/zlib（链进 exe）
+#   windows/arm64  同上（aarch64-windows-gnu）
 #
 # 交叉逻辑全部在 noview/scripts/build-cross.sh（移植自 noui 的 6 平台脚本）；
-# 单个 job 里按顺序构建（`build-cross.sh <ver> all`）。Windows 额外产出
-# SDL3 / SDL3_ttf 运行时 DLL 作为附带资产。GPU 仅 darwin/arm64 可用，其余
+# 单个 job 里按顺序构建（`build-cross.sh <ver> all`）。所有平台产物都是单文件
+# 可执行程序，不附带 DLL / dylib。GPU 仅 darwin/arm64 可用，其余
 # 平台用临时 package.noml 去掉 noui-gpu-shim 链接。
 #
 # 依赖解析同 test.yml：setup-deps 检出固定 tag 的 noui/noimg 源码并覆写
@@ -102,10 +102,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: noview-all
+          # 只收可执行文件：Windows 的 SDL3/SDL_ttf/zlib 已静态链进 exe，
+          # 不再有随包 DLL。
           path: |
             noview/dist/noview-*
-            noview/dist/SDL3-*.dll
-            noview/dist/SDL3_ttf-*.dll
           if-no-files-found: error
 
   release:
@@ -139,7 +139,8 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           # 同一 tag 重复发布会合并资产：上一版残留（pdb、旧命名 arm64、
-          # ast.zip）会留在列表里。发布前把现存 release 中这些名字删掉；
+          # ast.zip、已停发的 SDL3*.dll）会留在列表里。发布前把现存 release
+          # 中这些名字删掉；
           # release 不存在时跳过。contents: write 即可删除资产（不要加
           # administration: write，那会让 workflow 无法启动）。任何失败
           # 都不阻断发布——最坏情况是旧资产残留。
@@ -169,7 +170,7 @@ jobs:
             }
             printf '%s' "$assets" | jq -r '.[] | "\(.id)\t\(.name)"' | while IFS=$'\t' read -r id name; do
               case "$name" in
-                *.pdb|noview-ast.zip|noview-darwin-arm64-v*)
+                *.pdb|noview-ast.zip|noview-darwin-arm64-v*|SDL3-windows-*.dll|SDL3_ttf-windows-*.dll)
                   echo "删除过期资产: $name"
                   api -X DELETE "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/${id}" \
                     >/dev/null || echo "删除失败: $name"

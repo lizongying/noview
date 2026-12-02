@@ -54,7 +54,7 @@ noview/scripts/build-cross.sh <version> <target|all>
 # target: darwin-arm64 | darwin-amd64 | linux-amd64 | linux-arm64 | windows-amd64 | windows-arm64
 ```
 
-Windows 产物附带 SDL3 / SDL3_ttf 运行时 DLL。推送 `v*` tag（或手动触发）会执行 `.github/workflows/release.yml`，发布带 SHA-256 校验和的 GitHub Release。
+Windows 产物也是单文件 exe：SDL3 / SDL3_ttf / zlib 从源码静态编译并链进可执行文件，不再附带 DLL。推送 `v*` tag（或手动触发）会执行 `.github/workflows/release.yml`，发布带 SHA-256 校验和的 GitHub Release。
 
 ## 环境变量
 
