@@ -77,9 +77,11 @@ need "$ZIG"
 [ -f "$PKG/package.noml" ]      || { echo "[cross] 找不到 noview 包: $PKG" >&2; exit 1; }
 
 out_name() {
+    # 与 notools/noui 的 nohub 约定一致：noview-<os>-<arch>-v<ver>[.exe]。
+    # `no install` 按 <tool>-<os>-<arch>-<version>（version = release tag）找资产。
     case "$1" in
-        windows-amd64|windows-arm64) echo "noview-$1-$VER.exe" ;;
-        *)                           echo "noview-$1-$VER" ;;
+        windows-amd64|windows-arm64) echo "noview-$1-v$VER.exe" ;;
+        *)                           echo "noview-$1-v$VER" ;;
     esac
 }
 

@@ -1,94 +1,69 @@
 # noview
 
-用 [Nolang](https://github.com/lizongying/nolang) 写的极简图片查看器：单窗口 GUI，渲染走 [noui](https://github.com/lizongying/nolang)（SDL3 shim），解码走 [noimg](https://github.com/lizongying/notools)。
+一个用 [Nolang](https://github.com/lizongying/nolang) 写的极简图片查看器，基于 [noui](https://github.com/lizongying/noui)（macOS GPU 加速）与 [noimg](https://github.com/lizongying/notools)。
 
-工作区由 [nobootstrap](https://github.com/lizongying/nobootstrap) 生成，目录约定与 agent 路由见 `AGENTS.md`。
+预览并浏览目录中的图片； macOS 走 Metal 渲染路径，其余平台回退到 SDL_Render，只用键盘操作，退出即写回打印进度日志。
 
-## 功能
+## 安装
 
-- **格式**：PNG、JPG/JPEG、BMP、TIF/TIFF、WebP、GIF、PNM 系（PPM/PGM/PBM）、TGA、PAM
-- **浏览**：←/→ 在目录内切换上一张 / 下一张（循环）；传入目录即浏览其中全部图片；也可以把图片文件拖进窗口打开
-- **视图**：滚轮缩放（5%–2000%）、拖动平移、R 每次旋转 90°、F 水平翻转、0 / 空格复位视图
-- **退出**：ESC / q，或直接关闭窗口
-- 底部状态栏实时显示文件名、尺寸、缩放比例、当前序号与旋转角度
-
-## 快速开始
-
-安装 Nolang 编译器：
+包主页（含版本与说明）：<https://lizongying.github.io/nohub/?package=noview:v0.1.1@github.com/lizongying/noview>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lizongying/nolang/main/install.sh | sh
+# 一键安装（自动选当前平台二进制，装到 ~/no/bin 并软链到 /usr/local/bin）
+no install noview@github.com/lizongying/noview
+# 指定版本
+no install noview:v0.1.1@github.com/lizongying/noview
+
+# 作为 Nolang 依赖引入（预编译 AST 包 noview-ast.zip）
+no add noview:v0.1.1@github.com/lizongying/noview
 ```
 
-构建并运行：
+也可以直接从 [Releases](https://github.com/lizongying/noview/releases) 下载对应平台的单个可执行文件（`noview-<os>-<arch>-v<版本>`，附 SHA-256 校验和）。所有平台都是单文件程序，不需要额外的 DLL / dylib。
+
+## 使用
 
 ```sh
-no build noview
-./noview/dist/noview path/to/image.png
+noview /path/to/image.png
+noview /path/to/dir        # 进入后可用方向键浏览
+noview -h | --help
 ```
 
-开发调试也可以直接跑包入口（不带参数会打印用法 `usage: noview <image-file>`）：
+| 按键 | 作用 |
+| --- | --- |
+| ← / A、→ / D | 上一张 / 下一张（循环） |
+| 滚轮或 + / − | 缩放 |
+| 空格 | 放大到 1:1，再按复原适应窗口 |
+| Q / ESC | 退出 |
+
+打开目录下的任意图片后，左右切换会遍历该目录内全部支持的图片。环境变量 `NOVIEW_VERBOSE=1` 可输出逐帧日志。
+
+## 构建
+
+源码构建（macOS 需要 brew 的 SDL3 开发库）：
 
 ```sh
-no run noview
+git clone https://github.com/lizongying/noview && cd noview/noview
+brew install sdl3 sdl3_ttf        # 仅 macOS 本地构建需要
+no build -o dist/noview .
 ```
 
-### 依赖说明
+跨平台发布构建在 `.github/workflows/release.yml` 里：macOS runner 上跑 `scripts/build-cross.sh`，按 `darwin-arm64 → darwin-amd64 → linux-amd64 → linux-arm64 → windows-amd64 → windows-arm64` 顺序产出自包含的单文件二进制；Windows 的 SDL3 / SDL_ttf / zlib 由脚本从源码静态编译并链入 exe，因此不再附带运行时 DLL。发布时还会用 `no pack` 生成平台无关的 `noview-ast.zip`，供 `no add` 取用。
 
-本地构建除了编译器，还需要 LLVM/clang 与 SDL3 + SDL3_ttf（macOS：`brew install llvm sdl3 sdl3_ttf`）。另外 `workspace.noml` 以同级目录覆写了 noui / noimg（上游尚未发齐 `-ast.zip`），构建前请确认 `../noui/noui` 与 `../notools/noimg` 存在；CI 里由 `.github/actions/setup-deps` 自动检出。
+推送 `v*` tag（或在 Actions 页面手动触发并填 tag）即可发布带 SHA-256 校验和的 GitHub Release。
 
-## 测试
+## 依赖说明
+
+本地构建 / 调试依赖仓库根目录的 `workspace.noml`：
 
 ```sh
-no test noview/tests
+export NOLANG_SRC=/Users/lizongying/IdeaProjects/no/src
+export NOLANG_STD_SRC=/Users/lizongying/IdeaProjects/no/src/std
+ln -sfn /Users/lizongying/IdeaProjects/noui/noui deps/noui
+ln -sfn /Users/lizongying/IdeaProjects/notools/noimg deps/noimg
 ```
 
-覆盖扩展名识别、contain 布局几何（适配 / 缩放 / 旋转）、缩放夹取、noimg 编解码往返与目录列举。CI 另做无头冒烟：dummy 视频驱动下渲染两帧，校验装载成功并正常退出。
-
-## 构建与发布
-
-除 `no build` 外，`noview/scripts/build-cross.sh` 提供 6 平台交叉编译（GPU 后端仅 darwin/arm64 可用，其余平台走 SDL_Render 回退）：
-
-```sh
-noview/scripts/build-cross.sh <version> <target|all>
-# target: darwin-arm64 | darwin-amd64 | linux-amd64 | linux-arm64 | windows-amd64 | windows-arm64
-```
-
-Windows 产物也是单文件 exe：SDL3 / SDL3_ttf / zlib 从源码静态编译并链进可执行文件，不再附带 DLL。推送 `v*` tag（或手动触发）会执行 `.github/workflows/release.yml`，发布带 SHA-256 校验和的 GitHub Release。
-
-## 环境变量
-
-- `NOVIEW_MAX_FRAMES`：主循环最多渲染的帧数，默认 `0` 表示不限（冒烟 / 性能测试用）
-- `NOVIEW_VERBOSE=1`：打印每张图的装载信息（路径、纹理 id、尺寸、序号）
-
-## 目录结构
-
-```
-noview/
-├── AGENTS.md              # AI agent 指南（动手前必读）
-├── workspace.noml         # 工作区定义：登记同名包与本地依赖覆写
-├── .agents/               # rules / skills / plans / specs（唯一权威）
-├── scripts/sync-agents.sh # 把 .agents 同步到各 AI 工具目录（幂等）
-├── .github/               # CI：test.yml / release.yml 及 setup actions
-└── noview/                # 同名包
-    ├── main.no            # 入口：事件泵 + 渲染主循环
-    ├── lib.no             # 对外纯逻辑 API 导出
-    ├── src/core.no        # 格式分派 / 纹理装载 / 目录列举 / 布局几何
-    ├── tests/             # 单元测试（fixtures/pixel.png 样张）
-    ├── scripts/build-cross.sh
-    ├── package.noml       # 包清单（noui / noimg 依赖与链接配置）
-    └── dist/              # 构建产物
-```
-
-## Agent 约定
-
-`.agents/` 是唯一权威来源，各工具目录（.cursor、.catpaw 等）都是指向它的软链接，不要直接改链接内容。更新 `.agents/` 后重新同步：
-
-```sh
-sh scripts/sync-agents.sh          # 创建 / 修复软链接
-sh scripts/sync-agents.sh --check  # 只检查，不修改
-```
+CI 无需 checkout，由 `actions/setup-deps` 拉取固定 tag 的 noui / noimg 源码并覆写 `workspace.noml`（上游尚未发齐 `<tool>-ast.zip`）。macOS 还需要 `brew install llvm sdl3 sdl3_ttf zig cmake`。
 
 ## License
 
-MIT（见 `noview/package.noml`）
+MIT，见 [LICENSE](LICENSE)。
