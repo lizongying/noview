@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>noview · 文档</title>
+<meta name="description" content="noview —— 用 Nolang 写的极简图片查看器，基于 noui（macOS GPU 加速）与 noimg。">
+<style>
+  :root {
+    --bg: #1e1e28;
+    --panel: #2a2a3a;
+    --panel-2: #23232f;
+    --text: #e8e8f0;
+    --hint: #9aa0b4;
+    --accent: #7aa2f7;
+    --accent-2: #9d7cd8;
+    --border: rgba(255, 255, 255, .08);
+    --radius: 12px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .9em;
+    background: rgba(122, 162, 247, .12);
+    color: #a9c1ff;
+    padding: .15em .45em;
+    border-radius: 6px;
+    word-break: break-all;
+  }
+
+  /* ---- 顶栏 ---- */
+  header {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(12px);
+    background: rgba(30, 30, 40, .82);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav {
+    max-width: 1080px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+  }
+  .brand { font-weight: 700; letter-spacing: .5px; }
+  .brand span { color: var(--hint); font-weight: 400; }
+  .nav-links { display: flex; gap: 18px; flex-wrap: wrap; margin-left: auto; }
+  .nav-links a { color: var(--hint); font-size: 14px; }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 0 24px 96px; }
+
+  /* ---- Hero ---- */
+  .hero { padding: 88px 0 64px; text-align: center; }
+  .hero h1 {
+    font-size: clamp(40px, 7vw, 64px);
+    font-weight: 800; letter-spacing: -1px;
+    background: linear-gradient(120deg, var(--text) 30%, var(--accent) 70%, var(--accent-2));
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero p.sub { color: var(--hint); font-size: 18px; margin-top: 18px; max-width: 640px; margin-inline: auto; }
+  .badges { margin-top: 28px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .badge {
+    font-size: 13px; color: var(--hint);
+    border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px;
+    background: var(--panel-2);
+  }
+  .cta { margin-top: 36px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 11px 26px; border-radius: 10px;
+    font-size: 15px; font-weight: 600; transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn-primary { background: var(--accent); color: #10131c; box-shadow: 0 6px 24px rgba(122, 162, 247, .25); }
+  .btn-ghost { border: 1px solid var(--border); color: var(--text); background: var(--panel); }
+
+  /* ---- 区块 ---- */
+  section { padding-top: 56px; }
+  section h2 {
+    font-size: 26px; font-weight: 700; margin-bottom: 20px;
+    display: flex; align-items: baseline; gap: 12px;
+  }
+  section h2::before {
+    content: ""; width: 4px; height: 22px; border-radius: 2px;
+    background: linear-gradient(var(--accent), var(--accent-2)); align-self: center;
+  }
+  h3 { font-size: 17px; margin: 22px 0 10px; color: #cfd4e6; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px 26px;
+  }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .feature {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px 22px;
+  }
+  .feature b { display: block; margin-bottom: 6px; font-size: 15px; }
+  .feature span { color: var(--hint); font-size: 14px; }
+
+  pre {
+    background: #17171f; border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px 22px; overflow-x: auto; font-size: 14px; line-height: 1.8;
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  pre .c { color: #6a7194; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  th { color: var(--hint); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; }
+  tr:last-child td { border-bottom: none; }
+  kbd {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12.5px; background: var(--panel-2);
+    border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 6px; padding: 2px 8px; white-space: nowrap;
+  }
+
+  ul.plain { padding-left: 20px; color: #cfd4e6; }
+  ul.plain li { margin: 6px 0; }
+  .muted { color: var(--hint); font-size: 14px; }
+  .formats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .formats code { font-size: 13px; }
+
+  footer {
+    border-top: 1px solid var(--border); margin-top: 64px; padding-top: 28px;
+    color: var(--hint); font-size: 14px; text-align: center;
+  }
+  footer a { margin: 0 8px; }
+
+  @media (max-width: 640px) {
+    .hero { padding: 56px 0 40px; }
+    .nav { gap: 12px; }
+    .card, pre { padding: 16px 18px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <nav class="nav">
+    <div class="brand">noview <span>· 极简图片查看器</span></div>
+    <div class="nav-links">
+      <a href="#features">特性</a>
+      <a href="#install">安装</a>
+      <a href="#usage">使用</a>
+      <a href="#formats">格式</a>
+      <a href="#build">构建</a>
+      <a href="#project">项目结构</a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+  <!-- Hero -->
+  <div class="hero">
+    <h1>noview</h1>
+    <p class="sub">
+      一个用 <a href="https://github.com/lizongying/nolang">Nolang</a> 写的极简图片查看器：
+      预览并浏览目录中的图片，macOS 走 Metal 渲染路径，其余平台回退到 SDL_Render，
+      只用键盘操作，退出即写回打印进度日志。
+    </p>
+    <div class="badges">
+      <span class="badge">Nolang</span>
+      <span class="badge">noui · GPU 加速</span>
+      <span class="badge">noimg</span>
+      <span class="badge">MIT License</span>
+      <span class="badge">单文件二进制</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-primary" href="#install">快速上手</a>
+      <a class="btn btn-ghost" href="https://github.com/lizongying/noview">GitHub 仓库</a>
+    </div>
+  </div>
+
+  <!-- 特性 -->
+  <section id="features">
+    <h2>特性</h2>
+    <div class="grid">
+      <div class="feature"><b>极简单文件</b><span>所有平台都是单个可执行文件，不需要额外的 DLL / dylib。</span></div>
+      <div class="feature"><b>GPU 渲染</b><span>macOS 经 noui 走 Metal；其他平台回退 SDL_Render。</span></div>
+      <div class="feature"><b>目录浏览</b><span>打开目录后左右切换遍历该目录内全部受支持图片，循环播放。</span></div>
+      <div class="feature"><b>纯键盘 + 鼠标</b><span>方向键切换、滚轮缩放、拖动平移，支持拖入图片文件。</span></div>
+      <div class="feature"><b>旋转 / 翻转</b><span>R 键每次旋转 90°，F 键水平翻转，随时复位视图。</span></div>
+      <div class="feature"><b>Nolang 生态</b><span>可作为依赖通过 <code>no add</code> 引入（预编译 AST 包）。</span></div>
+    </div>
+  </section>
+
+  <!-- 安装 -->
+  <section id="install">
+    <h2>安装</h2>
+    <p>
+      包主页（含版本与说明）：
+      <a href="https://lizongying.github.io/nohub/?package=noview:v0.1.1@github.com/lizongying/noview">nohub · noview</a>。
+    </p>
+    <div class="card" style="margin-top:16px">
+      <pre><span class="c"># 一键安装（自动选当前平台二进制，装到 ~/no/bin 并软链到 /usr/local/bin）</span>
+no install noview@github.com/lizongying/noview
+<span class="c"># 指定版本</span>
+no install noview:v0.1.1@github.com/lizongying/noview
+
+<span class="c"># 作为 Nolang 依赖引入（预编译 AST 包 noview-ast.zip）</span>
+no add noview:v0.1.1@github.com/lizongying/noview</pre>
+    </div>
+    <p class="muted" style="margin-top:14px">
+      也可以直接从 <a href="https://github.com/lizongying/noview/releases">Releases</a>
+      下载对应平台的单个可执行文件（<code>noview-&lt;os&gt;-&lt;arch&gt;-v&lt;版本&gt;</code>，附 SHA-256 校验和）。
+    </p>
+  </section>
+
+  <!-- 使用 -->
+  <section id="usage">
+    <h2>使用</h2>
+    <div class="card">
+      <pre>noview /path/to/image.png
+noview /path/to/dir        <span class="c"># 进入后可用方向键浏览</span>
+noview -h | --help</pre>
+    </div>
+
+    <h3>快捷键</h3>
+    <div class="card">
+      <table>
+        <tr><th>按键</th><th>作用</th></tr>
+        <tr><td><kbd>←</kbd> / <kbd>A</kbd>、<kbd>→</kbd> / <kbd>D</kbd></td><td>上一张 / 下一张（循环）</td></tr>
+        <tr><td>滚轮或 <kbd>+</kbd> / <kbd>−</kbd></td><td>缩放（倍率限制在 5% – 2000%）</td></tr>
+        <tr><td>拖动鼠标</td><td>平移画面</td></tr>
+        <tr><td><kbd>R</kbd></td><td>每次顺时针旋转 90°</td></tr>
+        <tr><td><kbd>F</kbd></td><td>水平翻转</td></tr>
+        <tr><td><kbd>空格</kbd> / <kbd>0</kbd></td><td>复位视图（缩放、平移、旋转、翻转归零）</td></tr>
+        <tr><td><kbd>Q</kbd> / <kbd>ESC</kbd></td><td>退出</td></tr>
+        <tr><td>拖入图片文件</td><td>把该文件加入浏览队列并立即显示</td></tr>
+      </table>
+    </div>
+
+    <h3>环境变量</h3>
+    <div class="card">
+      <table>
+        <tr><th>变量</th><th>说明</th></tr>
+        <tr><td><code>NOVIEW_VERBOSE=1</code></td><td>输出逐帧日志（装载路径、纹理 id、尺寸、位置等）</td></tr>
+        <tr><td><code>NOVIEW_MAX_FRAMES=N</code></td><td>渲染 N 帧后自动退出，便于自动化测试（默认 0，不限制）</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 格式 -->
+  <section id="formats">
+    <h2>支持的格式</h2>
+    <div class="card">
+      <p class="muted">由 noimg 解码；PNG 直接装载为纹理，其余格式先转存临时 PNG 再交给渲染层。</p>
+      <div class="formats">
+        <code>.png</code><code>.jpg</code><code>.jpeg</code><code>.bmp</code>
+        <code>.tif</code><code>.tiff</code><code>.webp</code><code>.gif</code>
+        <code>.pnm</code><code>.ppm</code><code>.pgm</code><code>.pbm</code>
+        <code>.tga</code><code>.pam</code>
+      </div>
+    </div>
+  </section>
+
+  <!-- 构建 -->
+  <section id="build">
+    <h2>构建</h2>
+    <h3>本地构建（macOS 需要 brew 的 SDL3 开发库）</h3>
+    <div class="card">
+      <pre>git clone https://github.com/lizongying/noview && cd noview/noview
+brew install sdl3 sdl3_ttf        <span class="c"># 仅 macOS 本地构建需要</span>
+no build -o dist/noview .</pre>
+    </div>
+    <h3>跨平台发布</h3>
+    <div class="card">
+      <p class="muted">
+        发布流水线在 <code>.github/workflows/release.yml</code>：macOS runner 上运行
+        <code>scripts/build-cross.sh</code>，按
+        <code>darwin-arm64 → darwin-amd64 → linux-amd64 → linux-arm64 → windows-amd64 → windows-arm64</code>
+        顺序产出自包含的单文件二进制；Windows 的 SDL3 / SDL_ttf / zlib 由脚本从源码静态编译并链入 exe，
+        因此不再附带运行时 DLL。发布时还会用 <code>no pack</code> 生成平台无关的 <code>noview-ast.zip</code>，供 <code>no add</code> 取用。
+      </p>
+      <p class="muted" style="margin-top:10px">推送 <code>v*</code> tag（或在 Actions 页面手动触发并填 tag）即可发布带 SHA-256 校验和的 GitHub Release。</p>
+    </div>
+    <h3>本地构建 / 调试依赖</h3>
+    <div class="card">
+      <pre>export NOLANG_SRC=/Users/lizongying/IdeaProjects/no/src
+export NOLANG_STD_SRC=/Users/lizongying/IdeaProjects/no/src/std
+ln -sfn /Users/lizongying/IdeaProjects/noui/noui deps/noui
+ln -sfn /Users/lizongying/IdeaProjects/notools/noimg deps/noimg</pre>
+    </div>
+  </section>
+
+  <!-- 项目结构 -->
+  <section id="project">
+    <h2>项目结构</h2>
+    <div class="card">
+      <table>
+        <tr><th>路径</th><th>职责</th></tr>
+        <tr><td><code>workspace.noml</code></td><td>工作区根定义，登记各包路径</td></tr>
+        <tr><td><code>noview/</code></td><td>同名 Nolang 包：<code>main.no</code> 入口、<code>lib.no</code> 导出、<code>src/</code>、<code>tests/</code></td></tr>
+        <tr><td><code>noview/src/core.no</code></td><td>纯逻辑核心：格式分派、纹理装载、目录列举与布局计算</td></tr>
+        <tr><td><code>.agents/rules/</code></td><td>项目红线与通用规则</td></tr>
+        <tr><td><code>.agents/skills/</code></td><td>语言 / 编译器深度知识（按需加载）</td></tr>
+        <tr><td><code>scripts/sync-agents.sh</code></td><td>把 <code>.agents/</code> 同步到各工具目录（幂等）</td></tr>
+      </table>
+    </div>
+    <p class="muted" style="margin-top:14px">
+      常用命令：<code>no run noview</code>（构建并运行）、<code>no build noview</code>、
+      <code>no test noview/tests</code>、<code>no fmt -w noview</code>。
+    </p>
+  </section>
+
+  <footer>
+    用 Nolang 编写 · 基于 <a href="https://github.com/lizongying/noui">noui</a> 与
+    <a href="https://github.com/lizongying/notools">noimg</a><br>
+    <a href="https://github.com/lizongying/noview">GitHub</a> ·
+    <a href="https://github.com/lizongying/noview/releases">Releases</a> ·
+    <a href="https://github.com/lizongying/noview/blob/main/LICENSE">MIT License</a>
+  </footer>
+
+</main>
+
+</body>
+</html>
