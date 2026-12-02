@@ -10,10 +10,10 @@
   homepage: ''
   license: 'MIT'
   dependencies: [
-    ; nohub: https://lizongying.github.io/nohub/?package=noui:v0.4.42@github.com/lizongying/nolang
-    'noui@github.com/lizongying/nolang:v0.4.42',
+    ; nohub: https://lizongying.github.io/nohub/?package=noui:v0.1.7@github.com/lizongying/noui
+    'noui:v0.1.7@github.com/lizongying/noui',
     ; nohub: https://lizongying.github.io/nohub/?package=noimg:v0.1.53@github.com/lizongying/notools
-    'noimg@github.com/lizongying/notools:v0.1.53',
+    'noimg:v0.1.53@github.com/lizongying/notools',
   ]
   compiler: {
     version: 'latest'
