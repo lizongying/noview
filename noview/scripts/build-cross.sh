@@ -216,6 +216,7 @@ long long noui_gpu_font_defaults_count(void) { return 0; }
 const char *noui_gpu_font_defaults_at(long long i) { (void)i; return 0; }
 int noui_gpu_font_active(void) { return 0; }
 long long noui_gpu_img_load(const char *path) { (void)path; return 0; }
+int noui_gpu_img_release(long long id) { (void)id; return 0; }
 long long noui_gpu_text_load(const char *text) { (void)text; return 0; }
 long long noui_gpu_tex_size(long long id) { (void)id; return 0; }
 void noui_gpu_draw_tex(double x, double y, double w, double h, long long id, int r, int g, int b, int a) {}
@@ -223,6 +224,7 @@ void noui_gpu_draw_tex_rot(double x, double y, double w, double h, long long id,
 void noui_gpu_draw_round(double x, double y, double w, double h, double rad, int r, int g, int b, int a) {}
 void noui_gpu_draw_shadow(double x, double y, double w, double h, double rad, double dy, int r, int g, int b, int a) {}
 long long noui_gpu_display_scale1000(void) { return 1000; }
+void noui_gpu_clip(int clear, int x, int y, int w, int h) { (void)clear;(void)x;(void)y;(void)w;(void)h; }
 void noui_gpu_quit(void) {}
 EOF
 }
