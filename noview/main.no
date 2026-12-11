@@ -4,8 +4,9 @@
 ; 所以 UI 状态全部是顶层标量变量，由顶层主循环读写；
 ; 纯计算（格式分派 / 目录扫描 / 布局）放在 src/core.no。
 ;
-; 操作：←/→ 切换图片 · 滚轮缩放 · 拖动平移 · R 旋转 · F 翻转 ·
-;       0/空格 复位视图 · ESC/q 退出 · 可拖入图片文件。
+; 操作：O 打开文件 · G 打开文件夹 · 顶部按钮亦可点选 ·
+;       A 自动播放 · T 缩略图带开关 · ←/→ 切换图片 · 滚轮缩放 · 拖动平移 ·
+;       R 旋转 · F 翻转 · 0/空格 复位视图 · ESC/q 退出 · 可拖入图片文件。
 
 # noui/src/app
 # noui/src/no-scene
@@ -23,41 +24,74 @@ KC-ESC = 27.0
 KC-Q = 113.0
 KC-R = 114.0
 KC-F = 102.0
+KC-O = 111.0
+KC-G = 103.0
+KC-A = 97.0
+KC-T = 116.0
 KC-ZERO = 48.0
 KC-SPACE = 32.0
 KC-LEFT = 1073741904.0
 KC-RIGHT = 1073741903.0
 
-USAGE = 'usage: noview <image-file>'
+; 顶部「Open File / Open Folder」按钮（定点坐标，像素*100）。
+; 按钮放在顶部提示文字右端，靠窗口宽度右对齐。
+BTN-Y = 600
+BTN-H = 1600
+BTN-FILE-W = 1500
+BTN-FOLDER-W = 1900
+BTN-AUTO-W = 1700
+BTN-GAP = 600
+C-BTN = 0x3a3a4aff
+C-BTN-ON = 0x2f6f4dff
+C-BTN-TEXT = 0xe8e8f0ff
+
+; ---- 缩略图带（定点坐标 = 像素*100）----
+THUMB-N = 7
+THUMB-W = 14000
+THUMB-H = 10500
+THUMB-GAP = 600
+THUMB-BAR-H = 12000
+
+; 格子顶边（定点）：状态栏上沿再往上留 1000，格子高 THUMB-H。
+THUMB-TOP-OFF = 15500
+C-THUMB-BG = 0x24242fff
+C-THUMB-SEL = 0x4a90e2ff
 
 print('noview · a tiny image viewer')
 
 argv = os.args()
 argc = argv.len()
-(argc < 2) -> {
-    print(USAGE)
-    exit(1)
-}
 
 start-path = ''
-start-opt = argv.at(1)
-start-opt: {
-    ok -> start-path = it
+(argc >= 2) -> {
+    start-opt = argv.at(1)
+    start-opt: {
+        ok -> start-path = it
 
-    -> _
+        -> _
+    }
 }
 
-SP = path{
-    p: start-path
+HAS-START = start-path.len() > 0
+(HAS-START) -> {
+    SP = path{
+        p: start-path
+    }
+    BASE-NAME = SP.base()
+    DIR-NAME = SP.dir()
+    (fs.is-dir(start-path)) -> {
+        DIR-NAME = start-path
+        BASE-NAME = ''
+    }
+    PATHS = list-images(DIR-NAME)
+    IDX = find-image(PATHS, start-path, BASE-NAME)
 }
-BASE-NAME = SP.base()
-DIR-NAME = SP.dir()
-(fs.is-dir(start-path)) -> {
-    DIR-NAME = start-path
+(! HAS-START) -> {
+    DIR-NAME = ''
     BASE-NAME = ''
+    PATHS []str
+    IDX = 0
 }
-PATHS = list-images(DIR-NAME)
-IDX = find-image(PATHS, start-path, BASE-NAME)
 
 TEX = 0
 IW = 0
@@ -79,6 +113,51 @@ cur = ''
 N-POS = 0
 N-TOTAL = PATHS.len()
 STATUS = ''
+
+; ---- 自动播放（幻灯片）----
+AUTO-ON = 0
+AUTO-TICK = 0
+AUTO-MS = 3000
+
+auto-env = env.get-with-default('NOVIEW_AUTO', '0')
+(auto-env == '1') -> {
+    AUTO-ON = 1
+}
+
+ams-str = env.get-with-default('NOVIEW_AUTO_MS', '3000')
+ams-opt = ams-str.to-i64()
+ams-val = 3000
+ams-opt: {
+    ok -> ams-val = it
+
+    -> _
+}
+(ams-val >= 200) -> {
+    AUTO-MS = ams-val
+}
+
+; 每帧 app-delay(16) ≈ 16ms，间隔转帧数（至少 1 帧）。
+AUTO-INTERVAL = i-div(AUTO-MS, 16)
+(AUTO-INTERVAL < 1) -> {
+    AUTO-INTERVAL = 1
+}
+
+; ---- 缩略图带状态（7 个纹理槽 + 窗口起点）----
+TH-ON = 1
+TH-BASE = 0
+TH-DIRTY = 1
+T0 = 0
+T1 = 0
+T2 = 0
+T3 = 0
+T4 = 0
+T5 = 0
+T6 = 0
+
+thenv = env.get-with-default('NOVIEW_THUMBS', '1')
+(thenv == '0') -> {
+    TH-ON = 0
+}
 
 mf-str = env.get-with-default('NOVIEW_MAX_FRAMES', '0')
 mf-opt = mf-str.to-i64()
@@ -164,6 +243,32 @@ ok = app-init('noview')
                     FLIP = i-sub(FLIP, 1)
                 }
             }
+            (kc == KC-O) -> {
+                app-open-file(DIR-NAME)
+            }
+            (kc == KC-G) -> {
+                app-open-folder(DIR-NAME)
+            }
+            (kc == KC-A) -> {
+                next-auto = 0
+                (AUTO-ON == 0) -> {
+                    next-auto = 1
+                }
+                AUTO-ON = next-auto
+                (AUTO-ON == 1) -> {
+                    AUTO-TICK = 0
+                }
+            }
+            (kc == KC-T) -> {
+                next-th = 0
+                (TH-ON == 0) -> {
+                    next-th = 1
+                }
+                TH-ON = next-th
+                (TH-ON == 1) -> {
+                    TH-DIRTY = 1
+                }
+            }
             (kc == KC-ZERO) -> {
                 ZOOM = 1.0
                 PAN-X = 0.0
@@ -193,9 +298,73 @@ ok = app-init('noview')
         }
 
         (t == 2) -> {
-            DRAG = 1
-            LAST-X = ex
-            LAST-Y = ey
+
+            ; ---- 顶部按钮命中（像素坐标）----
+            BWW, BWH = app-window-size()
+            BFLOAT = BWW.to-f64()
+            px = ex
+            py = ey
+            by0 = BTN-Y.to-f64() / 100.0
+            by1 = (BTN-Y + BTN-H).to-f64() / 100.0
+            folder-r = BFLOAT - 200.0
+            folder-l = folder-r - BTN-FOLDER-W.to-f64() / 100.0
+            file-r = folder-l - BTN-GAP.to-f64() / 100.0
+            file-l = file-r - BTN-FILE-W.to-f64() / 100.0
+            auto-r = file-l - BTN-GAP.to-f64() / 100.0
+            auto-l = auto-r - BTN-AUTO-W.to-f64() / 100.0
+            HIT-BTN = 0
+            ((py >= by0) && (py <= by1)) -> {
+                ((px >= folder-l) && (px <= folder-r)) -> {
+                    app-open-folder(DIR-NAME)
+                    HIT-BTN = 1
+                }
+                ((px >= file-l) && (px <= file-r)) -> {
+                    app-open-file(DIR-NAME)
+                    HIT-BTN = 1
+                }
+                ((px >= auto-l) && (px <= auto-r)) -> {
+                    next-auto = 0
+                    (AUTO-ON == 0) -> {
+                        next-auto = 1
+                    }
+                    AUTO-ON = next-auto
+                    (AUTO-ON == 1) -> {
+                        AUTO-TICK = 0
+                    }
+                    HIT-BTN = 1
+                }
+            }
+            (HIT-BTN == 0) -> {
+
+                ; ---- 缩略图带命中（底部状态栏上方，7 格居中）----
+                TH-HIT = 0
+                (TH-ON == 1) -> {
+                    BWF = i-mul(BWW, 100)
+                    total-w = i-add(i-mul(THUMB-N, THUMB-W), i-mul(i-sub(THUMB-N, 1), THUMB-GAP))
+                    th-left = i-div(i-sub(BWF, total-w), 2)
+                    slot <- [0..THUMB-N): {
+                        (TH-HIT == 0) -> {
+                            sx0 = i-div(i-add(th-left, i-mul(slot, i-add(THUMB-W, THUMB-GAP))), 100)
+                            sx1 = i-div(i-add(i-add(th-left, i-mul(slot, i-add(THUMB-W, THUMB-GAP))), THUMB-W), 100)
+                            ty0 = BWH.to-f64() - THUMB-TOP-OFF.to-f64() / 100.0
+                            ty1 = ty0 + THUMB-H.to-f64() / 100.0
+                            ((px >= sx0.to-f64()) && (px <= sx1.to-f64()) && (py >= ty0) && (py <= ty1)) -> {
+                                target = i-add(TH-BASE, slot)
+                                (target < N-TOTAL) -> {
+                                    IDX = target
+                                    NEED-LOAD = 1
+                                    TH-HIT = 1
+                                }
+                            }
+                        }
+                    }
+                }
+                (TH-HIT == 0) -> {
+                    DRAG = 1
+                    LAST-X = ex
+                    LAST-Y = ey
+                }
+            }
         }
 
         (t == 3) -> {
@@ -242,6 +411,56 @@ ok = app-init('noview')
         break
     }
 
+    ; ---- 自动播放：到间隔就切下一张（循环），由 app-delay(16) 计时 ----
+    ((AUTO-ON == 1) && (N-TOTAL > 1)) -> {
+        AUTO-TICK = i-add(AUTO-TICK, 1)
+        (AUTO-TICK >= AUTO-INTERVAL) -> {
+            AUTO-TICK = 0
+            lim = i-sub(N-TOTAL, 1)
+            (IDX < lim) -> {
+                IDX = i-add(IDX, 1)
+            }
+            (IDX >= lim) -> {
+                IDX = 0
+            }
+            NEED-LOAD = 1
+        }
+    }
+
+    ; ---- 原生对话框结果：文件 / 文件夹（异步回调，读完即空）----
+    PICK = app-dialog-take()
+    (PICK.len() > 0) -> {
+        (fs.is-dir(PICK)) -> {
+
+            ; 选了文件夹：扫描该目录，定位第一张。
+            DIR-NAME = PICK
+            BASE-NAME = ''
+            PATHS = list-images(DIR-NAME)
+            IDX = 0
+            N-TOTAL = PATHS.len()
+            TH-DIRTY = 1
+            (N-TOTAL > 0) -> {
+                NEED-LOAD = 1
+            }
+        }
+        (! fs.is-dir(PICK)) -> {
+
+            ; 选了文件：扫描其所在目录，定位到该文件。
+            PSP = path{
+                p: PICK
+            }
+            PBASE = PSP.base()
+            PDIR = PSP.dir()
+            DIR-NAME = PDIR
+            BASE-NAME = PBASE
+            PATHS = list-images(PDIR)
+            IDX = find-image(PATHS, PICK, PBASE)
+            N-TOTAL = PATHS.len()
+            TH-DIRTY = 1
+            NEED-LOAD = 1
+        }
+    }
+
     ; ---- 按需装载当前图片 ----
     (NEED-LOAD == 1) -> {
         NEED-LOAD = 0
@@ -280,14 +499,136 @@ ok = app-init('noview')
         }
     }
 
+    ; ---- 缩略图窗口维护：IDX 移出窗口则滑动，dirty 时重建 7 个纹理 ----
+    (TH-BASE > IDX) -> {
+        TH-BASE = IDX
+        TH-DIRTY = 1
+    }
+    TB-END = i-add(TH-BASE, i-sub(THUMB-N, 1))
+    (IDX > TB-END) -> {
+        TH-BASE = i-sub(IDX, i-sub(THUMB-N, 1))
+        TH-DIRTY = 1
+    }
+    ((TH-DIRTY == 1) && (TH-ON == 1) && (N-TOTAL > 0)) -> {
+        TH-DIRTY = 0
+        (T0 > 0) -> {
+            _ = app-img-free(T0)
+        }
+        (T1 > 0) -> {
+            _ = app-img-free(T1)
+        }
+        (T2 > 0) -> {
+            _ = app-img-free(T2)
+        }
+        (T3 > 0) -> {
+            _ = app-img-free(T3)
+        }
+        (T4 > 0) -> {
+            _ = app-img-free(T4)
+        }
+        (T5 > 0) -> {
+            _ = app-img-free(T5)
+        }
+        (T6 > 0) -> {
+            _ = app-img-free(T6)
+        }
+        T0 = 0
+        T1 = 0
+        T2 = 0
+        T3 = 0
+        T4 = 0
+        T5 = 0
+        T6 = 0
+        S0 = TH-BASE
+        S1 = i-add(S0, 1)
+        S2 = i-add(S1, 1)
+        S3 = i-add(S2, 1)
+        S4 = i-add(S3, 1)
+        S5 = i-add(S4, 1)
+        S6 = i-add(S5, 1)
+
+        ; 缓存按「图片索引」命名（不能按 slot，否则滑动后复用旧缓存）。
+        ; 用 str 拼接而非 {VAR} 插值：块内局部变量的插值在 match arm 里不展开。
+        CP0 = 'noview/tmp/thumb-' - S0.to-str() - '.png'
+        CP1 = 'noview/tmp/thumb-' - S1.to-str() - '.png'
+        CP2 = 'noview/tmp/thumb-' - S2.to-str() - '.png'
+        CP3 = 'noview/tmp/thumb-' - S3.to-str() - '.png'
+        CP4 = 'noview/tmp/thumb-' - S4.to-str() - '.png'
+        CP5 = 'noview/tmp/thumb-' - S5.to-str() - '.png'
+        CP6 = 'noview/tmp/thumb-' - S6.to-str() - '.png'
+        (S0 < N-TOTAL) -> {
+            pv = PATHS.at(S0)
+            pv: {
+                ok -> T0 = thumb-make(it, CP0, 140, 105)
+
+                -> _
+            }
+        }
+        (S1 < N-TOTAL) -> {
+            pv = PATHS.at(S1)
+            pv: {
+                ok -> T1 = thumb-make(it, CP1, 140, 105)
+
+                -> _
+            }
+        }
+        (S2 < N-TOTAL) -> {
+            pv = PATHS.at(S2)
+            pv: {
+                ok -> T2 = thumb-make(it, CP2, 140, 105)
+
+                -> _
+            }
+        }
+        (S3 < N-TOTAL) -> {
+            pv = PATHS.at(S3)
+            pv: {
+                ok -> T3 = thumb-make(it, CP3, 140, 105)
+
+                -> _
+            }
+        }
+        (S4 < N-TOTAL) -> {
+            pv = PATHS.at(S4)
+            pv: {
+                ok -> T4 = thumb-make(it, CP4, 140, 105)
+
+                -> _
+            }
+        }
+        (S5 < N-TOTAL) -> {
+            pv = PATHS.at(S5)
+            pv: {
+                ok -> T5 = thumb-make(it, CP5, 140, 105)
+
+                -> _
+            }
+        }
+        (S6 < N-TOTAL) -> {
+            pv = PATHS.at(S6)
+            pv: {
+                ok -> T6 = thumb-make(it, CP6, 140, 105)
+
+                -> _
+            }
+        }
+        (verbose == '1') -> {
+            print('thumbs rebuild base={TH-BASE} total={N-TOTAL} T0={T0} T1={T1} T6={T6}')
+        }
+    }
+
     ; ---- 渲染一帧 ----
     WW, WH = app-window-size()
     WF = i-mul(WW, 100)
     HF = i-mul(WH, 100)
 
     PCT = (ZOOM * 100.0).to-i64()
+    AUTO-TAG = 'auto:off'
+    (AUTO-ON == 1) -> {
+        AUTO-TAG = 'auto:on'
+    }
     (TEX > 0) -> {
-        STATUS = '{BASE}  {IW}x{IH}  {PCT}%  {N-POS}/{N-TOTAL}  {ANGLE}'
+        STATUS = '{BASE}  {IW}x{IH}  {PCT}%  {N-POS}/{N-TOTAL}  {ANGLE}  {AUTO-TAG}'
     }
     (TEX <= 0) -> {
         (STATUS == '') -> {
@@ -315,9 +656,91 @@ ok = app-init('noview')
         cs-emit-text(2000, 20000, C-TEXT, MSG)
     }
 
+    ; ---- 缩略图带（底部状态栏上方，7 格居中）----
+    (TH-ON == 1) -> {
+        R-TOTAL = i-add(i-mul(THUMB-N, THUMB-W), i-mul(i-sub(THUMB-N, 1), THUMB-GAP))
+        R-LEFT = i-div(i-sub(WF, R-TOTAL), 2)
+        R-TOP = i-sub(HF, THUMB-TOP-OFF)
+        SEL = i-sub(IDX, TH-BASE)
+
+        ; 背景条
+        cs-emit-fill(0, i-sub(R-TOP, 600), WF, i-add(THUMB-H, 1200), C-THUMB-BG)
+
+        ; 7 个格子：选中描边 + 缩略图
+        R0 = R-LEFT
+        R1 = i-add(R0, i-add(THUMB-W, THUMB-GAP))
+        R2 = i-add(R1, i-add(THUMB-W, THUMB-GAP))
+        R3 = i-add(R2, i-add(THUMB-W, THUMB-GAP))
+        R4 = i-add(R3, i-add(THUMB-W, THUMB-GAP))
+        R5 = i-add(R4, i-add(THUMB-W, THUMB-GAP))
+        R6 = i-add(R5, i-add(THUMB-W, THUMB-GAP))
+        (SEL == 0) -> {
+            cs-emit-fill(i-sub(R0, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (SEL == 1) -> {
+            cs-emit-fill(i-sub(R1, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (SEL == 2) -> {
+            cs-emit-fill(i-sub(R2, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (SEL == 3) -> {
+            cs-emit-fill(i-sub(R3, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (SEL == 4) -> {
+            cs-emit-fill(i-sub(R4, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (SEL == 5) -> {
+            cs-emit-fill(i-sub(R5, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (SEL == 6) -> {
+            cs-emit-fill(i-sub(R6, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+        }
+        (T0 > 0) -> {
+            cs-emit-img(R0, R-TOP, THUMB-W, THUMB-H, T0)
+        }
+        (T1 > 0) -> {
+            cs-emit-img(R1, R-TOP, THUMB-W, THUMB-H, T1)
+        }
+        (T2 > 0) -> {
+            cs-emit-img(R2, R-TOP, THUMB-W, THUMB-H, T2)
+        }
+        (T3 > 0) -> {
+            cs-emit-img(R3, R-TOP, THUMB-W, THUMB-H, T3)
+        }
+        (T4 > 0) -> {
+            cs-emit-img(R4, R-TOP, THUMB-W, THUMB-H, T4)
+        }
+        (T5 > 0) -> {
+            cs-emit-img(R5, R-TOP, THUMB-W, THUMB-H, T5)
+        }
+        (T6 > 0) -> {
+            cs-emit-img(R6, R-TOP, THUMB-W, THUMB-H, T6)
+        }
+    }
+
     cs-emit-fill(0, i-sub(HF, 4000), WF, 4000, C-PANEL)
     cs-emit-text-left(1600, i-sub(HF, 3000), WF, 2400, STATUS, C-TEXT)
-    cs-emit-text(1600, 1200, C-HINT, 'noview · left/right browse · wheel zoom · drag pan · R rotate · F flip · 0 reset · ESC quit')
+    cs-emit-text(1600, 1200, C-HINT, 'noview · A autoplay · left/right browse · wheel zoom · drag pan · R rotate · F flip · 0 reset · ESC quit')
+
+    ; ---- 顶部「A Auto / O File / G Folder」按钮（右对齐，定点坐标）----
+    FOLDER-R = i-sub(WF, 200)
+    FOLDER-L = i-sub(FOLDER-R, BTN-FOLDER-W)
+    FILE-R = i-sub(FOLDER-L, BTN-GAP)
+    FILE-L = i-sub(FILE-R, BTN-FILE-W)
+    AUTO-R = i-sub(FILE-L, BTN-GAP)
+    AUTO-L = i-sub(AUTO-R, BTN-AUTO-W)
+    cs-emit-fill(FILE-L, BTN-Y, BTN-FILE-W, BTN-H, C-BTN)
+    cs-emit-fill(FOLDER-L, BTN-Y, BTN-FOLDER-W, BTN-H, C-BTN)
+    cs-emit-text-left(i-add(FILE-L, 200), i-add(BTN-Y, 300), BTN-FILE-W, BTN-H, 'O File', C-BTN-TEXT)
+    cs-emit-text-left(i-add(FOLDER-L, 200), i-add(BTN-Y, 300), BTN-FOLDER-W, BTN-H, 'G Folder', C-BTN-TEXT)
+    C-AUTO = C-BTN
+    AUTO-LABEL = 'A Auto Off'
+    (AUTO-ON == 1) -> {
+        C-AUTO = C-BTN-ON
+        AUTO-LABEL = 'A Auto ON'
+    }
+    cs-emit-fill(AUTO-L, BTN-Y, BTN-AUTO-W, BTN-H, C-AUTO)
+    cs-emit-text-left(i-add(AUTO-L, 200), i-add(BTN-Y, 300), BTN-AUTO-W, BTN-H, AUTO-LABEL, C-BTN-TEXT)
 
     app-frame()
     app-delay(16)

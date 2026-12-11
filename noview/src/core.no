@@ -13,6 +13,7 @@
 # noimg/src/jpeg.load
 # noimg/src/png.load
 # noimg/src/png.save
+# noimg/src/resize.thumbnail
 # noimg/src/pnm.load
 # noimg/src/tga.load
 # noimg/src/tiff.load
@@ -128,6 +129,29 @@ img-load-tex = (path str, tmp str) (tid i64) {
     im: {
         ok -> {
             saved = png.save(tmp, it)
+            (saved) -> {
+                tid = app-img-load(tmp)
+            }
+        }
+
+        -> _
+    }
+}
+
+; 生成缩略图纹理：解码原图 -> 等比缩到 max-w x max-h -> 存临时 PNG -> 加载纹理。
+; 缩略图缓存路径由调用方给（noview/tmp/thumb-<idx>.png）。失败返回 0。
+thumb-make = (path str, tmp str, max-w i64, max-h i64) (tid i64) {
+
+    ; 缓存命中：直接加载已生成的小 PNG，跳过解码+缩放（翻页回来更快）。
+    tid = app-img-load(tmp)
+    (tid > 0) -> {
+        return
+    }
+    im = img-load(path)
+    im: {
+        ok -> {
+            small = thumbnail(it, max-w, max-h)
+            saved = png.save(tmp, small)
             (saved) -> {
                 tid = app-img-load(tmp)
             }
@@ -262,6 +286,16 @@ i-sub = (a i64, b i64) (r i64) {
 
 i-mul = (a i64, b i64) (r i64) {
     x = a * b: {
+        ok -> it
+
+        -> a
+    }
+    r = x
+}
+
+; 整数除法包装（除零回退到被除数），与 i-add/i-sub/i-mul 同语义。
+i-div = (a i64, b i64) (r i64) {
+    x = a / b: {
         ok -> it
 
         -> a
