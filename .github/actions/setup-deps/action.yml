@@ -3,7 +3,7 @@ description: >-
   Fetch the pinned noui / noimg sources that noview depends on and point
   workspace.noml at them. The package manifest references
   noui@github.com/lizongying/nolang:v0.4.42 and
-  noimg@github.com/lizongying/notools:v0.1.53, but upstream releases do not
+  noimg@github.com/lizongying/notools:v0.1.56, but upstream releases do not
   publish every <tool>-ast.zip asset yet (noui-ast.zip is missing from the
   nolang v0.4.42 release), so CI resolves both dependencies to local source
   checkouts instead of downloading AST archives.
@@ -20,7 +20,7 @@ inputs:
   notools-ref:
     description: 'Tag/SHA of lizongying/notools that contains the noimg package.'
     required: false
-    default: v0.1.53
+    default: v0.1.56
   workspace-root:
     description: 'Repository root that holds workspace.noml.'
     required: false

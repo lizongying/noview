@@ -8,7 +8,7 @@
 ;       0/空格 复位视图 · ESC/q 退出 · 可拖入图片文件。
 
 # noui/src/app
-# noui/src/cmp-scene
+# noui/src/no-scene
 # /src/core
 
 TMP-DIR = 'noview/tmp'
