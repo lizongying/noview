@@ -21,7 +21,7 @@
 #              windows-amd64 | windows-arm64
 # 环境变量:
 #   NOUI_SRC   noui 包目录（含 src/shim/*.c、build-shims.sh、ccwrap.sh）
-#              默认 REPO_ROOT/../noui/noui；CI 传 _deps/nolang/noui
+#              默认 REPO_ROOT/../noui/noui；CI 传 _deps/noui-repo/noui
 #   REPO_ROOT noview 仓库根（workspace.noml 所在），默认脚本上两级
 #   PKG       noview 包目录，默认 REPO_ROOT/noview
 #   CROSS_WORK_DIR  中间产物目录，默认 REPO_ROOT/dist/.cross-noview

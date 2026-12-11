@@ -2,21 +2,20 @@ name: Setup noview deps
 description: >-
   Fetch the pinned noui / noimg sources that noview depends on and point
   workspace.noml at them. The package manifest references
-  noui@github.com/lizongying/nolang:v0.4.42 and
-  noimg@github.com/lizongying/notools:v0.1.56, but upstream releases do not
-  publish every <tool>-ast.zip asset yet (noui-ast.zip is missing from the
-  nolang v0.4.42 release), so CI resolves both dependencies to local source
-  checkouts instead of downloading AST archives.
+  noui:v0.1.12@github.com/lizongying/noui and
+  noimg:v0.1.56@github.com/lizongying/notools, but upstream releases do not
+  publish every <tool>-ast.zip asset yet, so CI resolves both dependencies to
+  local source checkouts instead of downloading AST archives.
 
 branding:
   icon: package
   color: green
 
 inputs:
-  nolang-ref:
-    description: 'Tag/SHA of lizongying/nolang that contains the noui package.'
+  noui-ref:
+    description: 'Tag/SHA of lizongying/noui that contains the noui package.'
     required: false
-    default: v0.4.42
+    default: v0.1.12
   notools-ref:
     description: 'Tag/SHA of lizongying/notools that contains the noimg package.'
     required: false
@@ -43,21 +42,24 @@ runs:
     - name: Clone pinned dependency sources
       shell: bash
       env:
-        NOLANG_REF: ${{ inputs.nolang-ref }}
+        NOUI_REF: ${{ inputs.noui-ref }}
         NOTOOLS_REF: ${{ inputs.notools-ref }}
         ROOT: ${{ inputs.workspace-root }}
       run: |
         set -euo pipefail
         mkdir -p "$ROOT/_deps"
-        git clone --depth 1 --branch "$NOLANG_REF" \
-          https://github.com/lizongying/nolang.git "$ROOT/_deps/nolang"
+        # noui 是独立仓库（包目录在 noui/noui），不要再用 nolang 仓库内置的旧版：
+        # app-open-file / app-dialog-take / app-img-free 等 API 只在新版独立仓库里。
+        git clone --depth 1 --branch "$NOUI_REF" \
+          https://github.com/lizongying/noui.git "$ROOT/_deps/noui-repo"
         git clone --depth 1 --branch "$NOTOOLS_REF" \
           https://github.com/lizongying/notools.git "$ROOT/_deps/notools"
 
-        NOUI_DIR="$ROOT/_deps/nolang/noui"
+        NOUI_DIR="$ROOT/_deps/noui-repo/noui"
         NOIMG_DIR="$ROOT/_deps/notools/noimg"
         [ -f "$NOUI_DIR/package.noml" ] || { echo "::error::noui package not found at $NOUI_DIR"; exit 1; }
         [ -f "$NOUI_DIR/ccwrap.sh" ]   || { echo "::error::ccwrap.sh not found in $NOUI_DIR"; exit 1; }
+        [ -f "$NOUI_DIR/build-shims.sh" ] || { echo "::error::build-shims.sh not found in $NOUI_DIR"; exit 1; }
         [ -f "$NOIMG_DIR/package.noml" ] || { echo "::error::noimg package not found at $NOIMG_DIR"; exit 1; }
 
     - name: Point workspace.noml at the local checkouts
@@ -71,7 +73,7 @@ runs:
           echo "{"
           echo "  noview: './noview'"
           echo "  ; CI checkouts — see .github/actions/setup-deps/action.yml"
-          echo "  noui: './_deps/nolang/noui'"
+          echo "  noui: './_deps/noui-repo/noui'"
           echo "  noimg: './_deps/notools/noimg'"
           echo "}"
         } > "$ROOT/workspace.noml"
@@ -84,7 +86,7 @@ runs:
         ROOT: ${{ inputs.workspace-root }}
       run: |
         {
-          echo "noui-dir=$ROOT/_deps/nolang/noui"
-          echo "ccwrap=$ROOT/_deps/nolang/noui/ccwrap.sh"
+          echo "noui-dir=$ROOT/_deps/noui-repo/noui"
+          echo "ccwrap=$ROOT/_deps/noui-repo/noui/ccwrap.sh"
           echo "noimg-dir=$ROOT/_deps/notools/noimg"
         } >> "$GITHUB_OUTPUT"
