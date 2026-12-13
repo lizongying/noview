@@ -200,6 +200,19 @@ int noui_gpu_active(void) { return 0; }
 void noui_gpu_set_clear(int r, int g, int b, int a) { (void)r;(void)g;(void)b;(void)a; }
 long long noui_gpu_window_create(const char *title, int w, int h) { (void)title;(void)w;(void)h; return 0; }
 long long noui_gpu_window_get_size(void) { return 0; }
+/* noui v0.1.13 window-property FFI：签名见 noui/src/shim/gpu_shim.h */
+void noui_gpu_window_set_title(const char *title) { (void)title; }
+void noui_gpu_window_set_resizable(int yes) { (void)yes; }
+void noui_gpu_window_set_min_size(int w, int h) { (void)w;(void)h; }
+void noui_gpu_window_set_max_size(int w, int h) { (void)w;(void)h; }
+void noui_gpu_window_set_fullscreen(int yes) { (void)yes; }
+void noui_gpu_window_set_maximized(int yes) { (void)yes; }
+void noui_gpu_window_set_always_on_top(int yes) { (void)yes; }
+void noui_gpu_window_set_bordered(int yes) { (void)yes; }
+void noui_gpu_window_set_opacity(double o) { (void)o; }
+void noui_gpu_window_set_size(int w, int h) { (void)w;(void)h; }
+long long noui_gpu_window_get_flags(void) { return 0; }
+const char *noui_gpu_window_get_title(void) { return 0; }
 void noui_gpu_draw_rect(double x, double y, double w, double h, int r, int g, int b, int a) {}
 void noui_gpu_frame(void) {}
 void noui_gpu_delay(int ms) { (void)ms; }
