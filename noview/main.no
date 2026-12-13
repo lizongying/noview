@@ -83,8 +83,8 @@ HAS-START = start-path.len() > 0
         DIR-NAME = start-path
         BASE-NAME = ''
     }
-    PATHS = list-images(DIR-NAME)
-    IDX = find-image(PATHS, start-path, BASE-NAME)
+    PATHS = core.list-images(DIR-NAME)
+    IDX = core.find-image(PATHS, start-path, BASE-NAME)
 }
 (! HAS-START) -> {
     DIR-NAME = ''
@@ -137,7 +137,7 @@ ams-opt: {
 }
 
 ; 每帧 app-delay(16) ≈ 16ms，间隔转帧数（至少 1 帧）。
-AUTO-INTERVAL = i-div(AUTO-MS, 16)
+AUTO-INTERVAL = core.i-div(AUTO-MS, 16)
 (AUTO-INTERVAL < 1) -> {
     AUTO-INTERVAL = 1
 }
@@ -175,7 +175,7 @@ mk = path{
 }
 _ = mk.make-dir()
 
-ok = app-init('noview')
+ok = app.app-init('noview')
 (ok != 0) -> {
     print('window init failed')
     exit(1)
@@ -185,7 +185,7 @@ ok = app-init('noview')
 
     ; ---- 事件泵：一轮把队列抽干 ----
     !! {
-        t, ex, ey = app-poll()
+        t, ex, ey = app.app-poll()
         (t == 0) -> {
             break
         }
@@ -204,19 +204,19 @@ ok = app-init('noview')
             (kc == KC-LEFT) -> {
                 (N-TOTAL > 0) -> {
                     (IDX > 0) -> {
-                        IDX = i-sub(IDX, 1)
+                        IDX = core.i-sub(IDX, 1)
                     }
                     (IDX <= 0) -> {
-                        IDX = i-sub(N-TOTAL, 1)
+                        IDX = core.i-sub(N-TOTAL, 1)
                     }
                     NEED-LOAD = 1
                 }
             }
             (kc == KC-RIGHT) -> {
                 (N-TOTAL > 0) -> {
-                    lim = i-sub(N-TOTAL, 1)
+                    lim = core.i-sub(N-TOTAL, 1)
                     (IDX < lim) -> {
-                        IDX = i-add(IDX, 1)
+                        IDX = core.i-add(IDX, 1)
                     }
                     (IDX >= lim) -> {
                         IDX = 0
@@ -225,7 +225,7 @@ ok = app-init('noview')
                 }
             }
             (kc == KC-R) -> {
-                na = i-add(ANGLE, 90)
+                na = core.i-add(ANGLE, 90)
                 (na >= 360) -> {
                     na = 0
                 }
@@ -237,17 +237,17 @@ ok = app-init('noview')
             }
             (kc == KC-F) -> {
                 ((FLIP & 1) == 0) -> {
-                    FLIP = i-add(FLIP, 1)
+                    FLIP = core.i-add(FLIP, 1)
                 }
                 ((FLIP & 1) == 1) -> {
-                    FLIP = i-sub(FLIP, 1)
+                    FLIP = core.i-sub(FLIP, 1)
                 }
             }
             (kc == KC-O) -> {
-                app-open-file(DIR-NAME)
+                app.app-open-file(DIR-NAME)
             }
             (kc == KC-G) -> {
-                app-open-folder(DIR-NAME)
+                app.app-open-folder(DIR-NAME)
             }
             (kc == KC-A) -> {
                 next-auto = 0
@@ -288,19 +288,19 @@ ok = app-init('noview')
         }
 
         (t == 5) -> {
-            d = app-wheel()
+            d = app.app-wheel()
             (d < 0) -> {
-                ZOOM = clamp-zoom(ZOOM * 1.2)
+                ZOOM = core.clamp-zoom(ZOOM * 1.2)
             }
             (d > 0) -> {
-                ZOOM = clamp-zoom(ZOOM / 1.2)
+                ZOOM = core.clamp-zoom(ZOOM / 1.2)
             }
         }
 
         (t == 2) -> {
 
             ; ---- 顶部按钮命中（像素坐标）----
-            BWW, BWH = app-window-size()
+            BWW, BWH = app.app-window-size()
             BFLOAT = BWW.to-f64()
             px = ex
             py = ey
@@ -315,11 +315,11 @@ ok = app-init('noview')
             HIT-BTN = 0
             ((py >= by0) && (py <= by1)) -> {
                 ((px >= folder-l) && (px <= folder-r)) -> {
-                    app-open-folder(DIR-NAME)
+                    app.app-open-folder(DIR-NAME)
                     HIT-BTN = 1
                 }
                 ((px >= file-l) && (px <= file-r)) -> {
-                    app-open-file(DIR-NAME)
+                    app.app-open-file(DIR-NAME)
                     HIT-BTN = 1
                 }
                 ((px >= auto-l) && (px <= auto-r)) -> {
@@ -339,17 +339,17 @@ ok = app-init('noview')
                 ; ---- 缩略图带命中（底部状态栏上方，7 格居中）----
                 TH-HIT = 0
                 (TH-ON == 1) -> {
-                    BWF = i-mul(BWW, 100)
-                    total-w = i-add(i-mul(THUMB-N, THUMB-W), i-mul(i-sub(THUMB-N, 1), THUMB-GAP))
-                    th-left = i-div(i-sub(BWF, total-w), 2)
+                    BWF = core.i-mul(BWW, 100)
+                    total-w = core.i-add(core.i-mul(THUMB-N, THUMB-W), core.i-mul(core.i-sub(THUMB-N, 1), THUMB-GAP))
+                    th-left = core.i-div(core.i-sub(BWF, total-w), 2)
                     slot <- [0..THUMB-N): {
                         (TH-HIT == 0) -> {
-                            sx0 = i-div(i-add(th-left, i-mul(slot, i-add(THUMB-W, THUMB-GAP))), 100)
-                            sx1 = i-div(i-add(i-add(th-left, i-mul(slot, i-add(THUMB-W, THUMB-GAP))), THUMB-W), 100)
+                            sx0 = core.i-div(core.i-add(th-left, core.i-mul(slot, core.i-add(THUMB-W, THUMB-GAP))), 100)
+                            sx1 = core.i-div(core.i-add(core.i-add(th-left, core.i-mul(slot, core.i-add(THUMB-W, THUMB-GAP))), THUMB-W), 100)
                             ty0 = BWH.to-f64() - THUMB-TOP-OFF.to-f64() / 100.0
                             ty1 = ty0 + THUMB-H.to-f64() / 100.0
                             ((px >= sx0.to-f64()) && (px <= sx1.to-f64()) && (py >= ty0) && (py <= ty1)) -> {
-                                target = i-add(TH-BASE, slot)
+                                target = core.i-add(TH-BASE, slot)
                                 (target < N-TOTAL) -> {
                                     IDX = target
                                     NEED-LOAD = 1
@@ -381,7 +381,7 @@ ok = app-init('noview')
         }
 
         (t == 19) -> {
-            dp = app-drop()
+            dp = app.app-drop()
             (dp != '') -> {
                 found = 0
                 m <- [0..PATHS.len()): {
@@ -399,7 +399,7 @@ ok = app-init('noview')
                 }
                 (found == 0) -> {
                     PATHS.push(dp)
-                    IDX = i-sub(PATHS.len(), 1)
+                    IDX = core.i-sub(PATHS.len(), 1)
                     N-TOTAL = PATHS.len()
                 }
                 NEED-LOAD = 1
@@ -413,12 +413,12 @@ ok = app-init('noview')
 
     ; ---- 自动播放：到间隔就切下一张（循环），由 app-delay(16) 计时 ----
     ((AUTO-ON == 1) && (N-TOTAL > 1)) -> {
-        AUTO-TICK = i-add(AUTO-TICK, 1)
+        AUTO-TICK = core.i-add(AUTO-TICK, 1)
         (AUTO-TICK >= AUTO-INTERVAL) -> {
             AUTO-TICK = 0
-            lim = i-sub(N-TOTAL, 1)
+            lim = core.i-sub(N-TOTAL, 1)
             (IDX < lim) -> {
-                IDX = i-add(IDX, 1)
+                IDX = core.i-add(IDX, 1)
             }
             (IDX >= lim) -> {
                 IDX = 0
@@ -428,14 +428,14 @@ ok = app-init('noview')
     }
 
     ; ---- 原生对话框结果：文件 / 文件夹（异步回调，读完即空）----
-    PICK = app-dialog-take()
+    PICK = app.app-dialog-take()
     (PICK.len() > 0) -> {
         (fs.is-dir(PICK)) -> {
 
             ; 选了文件夹：扫描该目录，定位第一张。
             DIR-NAME = PICK
             BASE-NAME = ''
-            PATHS = list-images(DIR-NAME)
+            PATHS = core.list-images(DIR-NAME)
             IDX = 0
             N-TOTAL = PATHS.len()
             TH-DIRTY = 1
@@ -453,8 +453,8 @@ ok = app-init('noview')
             PDIR = PSP.dir()
             DIR-NAME = PDIR
             BASE-NAME = PBASE
-            PATHS = list-images(PDIR)
-            IDX = find-image(PATHS, PICK, PBASE)
+            PATHS = core.list-images(PDIR)
+            IDX = core.find-image(PATHS, PICK, PBASE)
             N-TOTAL = PATHS.len()
             TH-DIRTY = 1
             NEED-LOAD = 1
@@ -471,15 +471,15 @@ ok = app-init('noview')
 
             -> _
         }
-        TEX = img-load-tex(cur, TMP-PNG)
+        TEX = core.img-load-tex(cur, TMP-PNG)
         (TEX > 0) -> {
-            IW = app-img-w(TEX)
-            IH = app-img-h(TEX)
+            IW = app.app-img-w(TEX)
+            IH = app.app-img-h(TEX)
             CP = path{
                 p: cur
             }
             BASE = CP.base()
-            N-POS = i-add(IDX, 1)
+            N-POS = core.i-add(IDX, 1)
             N-TOTAL = PATHS.len()
             ZOOM = 1.0
             PAN-X = 0.0
@@ -504,33 +504,33 @@ ok = app-init('noview')
         TH-BASE = IDX
         TH-DIRTY = 1
     }
-    TB-END = i-add(TH-BASE, i-sub(THUMB-N, 1))
+    TB-END = core.i-add(TH-BASE, core.i-sub(THUMB-N, 1))
     (IDX > TB-END) -> {
-        TH-BASE = i-sub(IDX, i-sub(THUMB-N, 1))
+        TH-BASE = core.i-sub(IDX, core.i-sub(THUMB-N, 1))
         TH-DIRTY = 1
     }
     ((TH-DIRTY == 1) && (TH-ON == 1) && (N-TOTAL > 0)) -> {
         TH-DIRTY = 0
         (T0 > 0) -> {
-            _ = app-img-free(T0)
+            _ = app.app-img-free(T0)
         }
         (T1 > 0) -> {
-            _ = app-img-free(T1)
+            _ = app.app-img-free(T1)
         }
         (T2 > 0) -> {
-            _ = app-img-free(T2)
+            _ = app.app-img-free(T2)
         }
         (T3 > 0) -> {
-            _ = app-img-free(T3)
+            _ = app.app-img-free(T3)
         }
         (T4 > 0) -> {
-            _ = app-img-free(T4)
+            _ = app.app-img-free(T4)
         }
         (T5 > 0) -> {
-            _ = app-img-free(T5)
+            _ = app.app-img-free(T5)
         }
         (T6 > 0) -> {
-            _ = app-img-free(T6)
+            _ = app.app-img-free(T6)
         }
         T0 = 0
         T1 = 0
@@ -540,12 +540,12 @@ ok = app-init('noview')
         T5 = 0
         T6 = 0
         S0 = TH-BASE
-        S1 = i-add(S0, 1)
-        S2 = i-add(S1, 1)
-        S3 = i-add(S2, 1)
-        S4 = i-add(S3, 1)
-        S5 = i-add(S4, 1)
-        S6 = i-add(S5, 1)
+        S1 = core.i-add(S0, 1)
+        S2 = core.i-add(S1, 1)
+        S3 = core.i-add(S2, 1)
+        S4 = core.i-add(S3, 1)
+        S5 = core.i-add(S4, 1)
+        S6 = core.i-add(S5, 1)
 
         ; 缓存按「图片索引」命名（不能按 slot，否则滑动后复用旧缓存）。
         ; 用 str 拼接而非 {VAR} 插值：块内局部变量的插值在 match arm 里不展开。
@@ -618,9 +618,9 @@ ok = app-init('noview')
     }
 
     ; ---- 渲染一帧 ----
-    WW, WH = app-window-size()
-    WF = i-mul(WW, 100)
-    HF = i-mul(WH, 100)
+    WW, WH = app.app-window-size()
+    WF = core.i-mul(WW, 100)
+    HF = core.i-mul(WH, 100)
 
     PCT = (ZOOM * 100.0).to-i64()
     AUTO-TAG = 'auto:off'
@@ -636,16 +636,16 @@ ok = app-init('noview')
         }
     }
 
-    cs-clear()
-    cs-emit-fill(0, 0, WF, HF, C-BG)
+    no-scene.cs-clear()
+    no-scene.cs-emit-fill(0, 0, WF, HF, C-BG)
 
     (TEX > 0) -> {
-        DX, DY, DW, DH = fit-rect(IW, IH, WW, WH, ZOOM, PAN-X, PAN-Y, ROT)
+        DX, DY, DW, DH = core.fit-rect(IW, IH, WW, WH, ZOOM, PAN-X, PAN-Y, ROT)
         (ANGLE == 0) -> {
-            cs-emit-img(DX, DY, DW, DH, TEX)
+            no-scene.cs-emit-img(DX, DY, DW, DH, TEX)
         }
         (ANGLE != 0) -> {
-            cs-emit-img-rot(DX, DY, DW, DH, TEX, i-mul(ANGLE, 100), FLIP)
+            no-scene.cs-emit-img-rot(DX, DY, DW, DH, TEX, core.i-mul(ANGLE, 100), FLIP)
         }
     }
     (TEX <= 0) -> {
@@ -653,99 +653,99 @@ ok = app-init('noview')
         (PATHS.len() == 0) -> {
             MSG = 'no images in {DIR-NAME}'
         }
-        cs-emit-text(2000, 20000, C-TEXT, MSG)
+        no-scene.cs-emit-text(2000, 20000, C-TEXT, MSG)
     }
 
     ; ---- 缩略图带（底部状态栏上方，7 格居中）----
     (TH-ON == 1) -> {
-        R-TOTAL = i-add(i-mul(THUMB-N, THUMB-W), i-mul(i-sub(THUMB-N, 1), THUMB-GAP))
-        R-LEFT = i-div(i-sub(WF, R-TOTAL), 2)
-        R-TOP = i-sub(HF, THUMB-TOP-OFF)
-        SEL = i-sub(IDX, TH-BASE)
+        R-TOTAL = core.i-add(core.i-mul(THUMB-N, THUMB-W), core.i-mul(core.i-sub(THUMB-N, 1), THUMB-GAP))
+        R-LEFT = core.i-div(core.i-sub(WF, R-TOTAL), 2)
+        R-TOP = core.i-sub(HF, THUMB-TOP-OFF)
+        SEL = core.i-sub(IDX, TH-BASE)
 
         ; 背景条
-        cs-emit-fill(0, i-sub(R-TOP, 600), WF, i-add(THUMB-H, 1200), C-THUMB-BG)
+        no-scene.cs-emit-fill(0, core.i-sub(R-TOP, 600), WF, core.i-add(THUMB-H, 1200), C-THUMB-BG)
 
         ; 7 个格子：选中描边 + 缩略图
         R0 = R-LEFT
-        R1 = i-add(R0, i-add(THUMB-W, THUMB-GAP))
-        R2 = i-add(R1, i-add(THUMB-W, THUMB-GAP))
-        R3 = i-add(R2, i-add(THUMB-W, THUMB-GAP))
-        R4 = i-add(R3, i-add(THUMB-W, THUMB-GAP))
-        R5 = i-add(R4, i-add(THUMB-W, THUMB-GAP))
-        R6 = i-add(R5, i-add(THUMB-W, THUMB-GAP))
+        R1 = core.i-add(R0, core.i-add(THUMB-W, THUMB-GAP))
+        R2 = core.i-add(R1, core.i-add(THUMB-W, THUMB-GAP))
+        R3 = core.i-add(R2, core.i-add(THUMB-W, THUMB-GAP))
+        R4 = core.i-add(R3, core.i-add(THUMB-W, THUMB-GAP))
+        R5 = core.i-add(R4, core.i-add(THUMB-W, THUMB-GAP))
+        R6 = core.i-add(R5, core.i-add(THUMB-W, THUMB-GAP))
         (SEL == 0) -> {
-            cs-emit-fill(i-sub(R0, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R0, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (SEL == 1) -> {
-            cs-emit-fill(i-sub(R1, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R1, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (SEL == 2) -> {
-            cs-emit-fill(i-sub(R2, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R2, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (SEL == 3) -> {
-            cs-emit-fill(i-sub(R3, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R3, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (SEL == 4) -> {
-            cs-emit-fill(i-sub(R4, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R4, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (SEL == 5) -> {
-            cs-emit-fill(i-sub(R5, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R5, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (SEL == 6) -> {
-            cs-emit-fill(i-sub(R6, 200), i-sub(R-TOP, 200), i-add(THUMB-W, 400), i-add(THUMB-H, 400), C-THUMB-SEL)
+            no-scene.cs-emit-fill(core.i-sub(R6, 200), core.i-sub(R-TOP, 200), core.i-add(THUMB-W, 400), core.i-add(THUMB-H, 400), C-THUMB-SEL)
         }
         (T0 > 0) -> {
-            cs-emit-img(R0, R-TOP, THUMB-W, THUMB-H, T0)
+            no-scene.cs-emit-img(R0, R-TOP, THUMB-W, THUMB-H, T0)
         }
         (T1 > 0) -> {
-            cs-emit-img(R1, R-TOP, THUMB-W, THUMB-H, T1)
+            no-scene.cs-emit-img(R1, R-TOP, THUMB-W, THUMB-H, T1)
         }
         (T2 > 0) -> {
-            cs-emit-img(R2, R-TOP, THUMB-W, THUMB-H, T2)
+            no-scene.cs-emit-img(R2, R-TOP, THUMB-W, THUMB-H, T2)
         }
         (T3 > 0) -> {
-            cs-emit-img(R3, R-TOP, THUMB-W, THUMB-H, T3)
+            no-scene.cs-emit-img(R3, R-TOP, THUMB-W, THUMB-H, T3)
         }
         (T4 > 0) -> {
-            cs-emit-img(R4, R-TOP, THUMB-W, THUMB-H, T4)
+            no-scene.cs-emit-img(R4, R-TOP, THUMB-W, THUMB-H, T4)
         }
         (T5 > 0) -> {
-            cs-emit-img(R5, R-TOP, THUMB-W, THUMB-H, T5)
+            no-scene.cs-emit-img(R5, R-TOP, THUMB-W, THUMB-H, T5)
         }
         (T6 > 0) -> {
-            cs-emit-img(R6, R-TOP, THUMB-W, THUMB-H, T6)
+            no-scene.cs-emit-img(R6, R-TOP, THUMB-W, THUMB-H, T6)
         }
     }
 
-    cs-emit-fill(0, i-sub(HF, 4000), WF, 4000, C-PANEL)
-    cs-emit-text-left(1600, i-sub(HF, 3000), WF, 2400, STATUS, C-TEXT)
-    cs-emit-text(1600, 1200, C-HINT, 'noview · A autoplay · left/right browse · wheel zoom · drag pan · R rotate · F flip · 0 reset · ESC quit')
+    no-scene.cs-emit-fill(0, core.i-sub(HF, 4000), WF, 4000, C-PANEL)
+    no-scene.cs-emit-text-left(1600, core.i-sub(HF, 3000), WF, 2400, STATUS, C-TEXT)
+    no-scene.cs-emit-text(1600, 1200, C-HINT, 'noview · A autoplay · left/right browse · wheel zoom · drag pan · R rotate · F flip · 0 reset · ESC quit')
 
     ; ---- 顶部「A Auto / O File / G Folder」按钮（右对齐，定点坐标）----
-    FOLDER-R = i-sub(WF, 200)
-    FOLDER-L = i-sub(FOLDER-R, BTN-FOLDER-W)
-    FILE-R = i-sub(FOLDER-L, BTN-GAP)
-    FILE-L = i-sub(FILE-R, BTN-FILE-W)
-    AUTO-R = i-sub(FILE-L, BTN-GAP)
-    AUTO-L = i-sub(AUTO-R, BTN-AUTO-W)
-    cs-emit-fill(FILE-L, BTN-Y, BTN-FILE-W, BTN-H, C-BTN)
-    cs-emit-fill(FOLDER-L, BTN-Y, BTN-FOLDER-W, BTN-H, C-BTN)
-    cs-emit-text-left(i-add(FILE-L, 200), i-add(BTN-Y, 300), BTN-FILE-W, BTN-H, 'O File', C-BTN-TEXT)
-    cs-emit-text-left(i-add(FOLDER-L, 200), i-add(BTN-Y, 300), BTN-FOLDER-W, BTN-H, 'G Folder', C-BTN-TEXT)
+    FOLDER-R = core.i-sub(WF, 200)
+    FOLDER-L = core.i-sub(FOLDER-R, BTN-FOLDER-W)
+    FILE-R = core.i-sub(FOLDER-L, BTN-GAP)
+    FILE-L = core.i-sub(FILE-R, BTN-FILE-W)
+    AUTO-R = core.i-sub(FILE-L, BTN-GAP)
+    AUTO-L = core.i-sub(AUTO-R, BTN-AUTO-W)
+    no-scene.cs-emit-fill(FILE-L, BTN-Y, BTN-FILE-W, BTN-H, C-BTN)
+    no-scene.cs-emit-fill(FOLDER-L, BTN-Y, BTN-FOLDER-W, BTN-H, C-BTN)
+    no-scene.cs-emit-text-left(core.i-add(FILE-L, 200), core.i-add(BTN-Y, 300), BTN-FILE-W, BTN-H, 'O File', C-BTN-TEXT)
+    no-scene.cs-emit-text-left(core.i-add(FOLDER-L, 200), core.i-add(BTN-Y, 300), BTN-FOLDER-W, BTN-H, 'G Folder', C-BTN-TEXT)
     C-AUTO = C-BTN
     AUTO-LABEL = 'A Auto Off'
     (AUTO-ON == 1) -> {
         C-AUTO = C-BTN-ON
         AUTO-LABEL = 'A Auto ON'
     }
-    cs-emit-fill(AUTO-L, BTN-Y, BTN-AUTO-W, BTN-H, C-AUTO)
-    cs-emit-text-left(i-add(AUTO-L, 200), i-add(BTN-Y, 300), BTN-AUTO-W, BTN-H, AUTO-LABEL, C-BTN-TEXT)
+    no-scene.cs-emit-fill(AUTO-L, BTN-Y, BTN-AUTO-W, BTN-H, C-AUTO)
+    no-scene.cs-emit-text-left(core.i-add(AUTO-L, 200), core.i-add(BTN-Y, 300), BTN-AUTO-W, BTN-H, AUTO-LABEL, C-BTN-TEXT)
 
-    app-frame()
-    app-delay(16)
+    app.app-frame()
+    app.app-delay(16)
 
-    frames = i-add(frames, 1)
+    frames = core.i-add(frames, 1)
     (max-frames > 0) -> {
         (frames >= max-frames) -> {
             QUIT = 1
@@ -753,6 +753,6 @@ ok = app-init('noview')
     }
 }
 
-app-shutdown()
+app.app-shutdown()
 _ = fs.remove(TMP-PNG)
 print('bye')

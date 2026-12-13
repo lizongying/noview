@@ -2,7 +2,7 @@ name: Setup noview deps
 description: >-
   Fetch the pinned noui / noimg sources that noview depends on and point
   workspace.noml at them. The package manifest references
-  noui:v0.1.12@github.com/lizongying/noui and
+  noui:v0.1.13@github.com/lizongying/noui and
   noimg:v0.1.56@github.com/lizongying/notools, but upstream releases do not
   publish every <tool>-ast.zip asset yet, so CI resolves both dependencies to
   local source checkouts instead of downloading AST archives.
@@ -15,7 +15,7 @@ inputs:
   noui-ref:
     description: 'Tag/SHA of lizongying/noui that contains the noui package.'
     required: false
-    default: v0.1.12
+    default: v0.1.13
   notools-ref:
     description: 'Tag/SHA of lizongying/notools that contains the noimg package.'
     required: false

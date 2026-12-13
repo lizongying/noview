@@ -9,31 +9,31 @@
 print('=== noview core tests ===')
 
 ; ---- 扩展名识别（大小写不敏感）----
-r1 = img-supported('photo.PNG') && img-supported('a.jpg') && img-supported('b.jpeg') && img-supported('c.bmp')
-r2 = img-supported('d.tiff') && img-supported('e.webp') && img-supported('f.gif') && img-supported('g.pnm')
-r3 = img-supported('h.tga') && img-supported('i.pam') && img-supported('j.PPM')
-r4 = (! img-supported('k.txt')) && (! img-supported('noext'))
+r1 = core.img-supported('photo.PNG') && core.img-supported('a.jpg') && core.img-supported('b.jpeg') && core.img-supported('c.bmp')
+r2 = core.img-supported('d.tiff') && core.img-supported('e.webp') && core.img-supported('f.gif') && core.img-supported('g.pnm')
+r3 = core.img-supported('h.tga') && core.img-supported('i.pam') && core.img-supported('j.PPM')
+r4 = (! core.img-supported('k.txt')) && (! core.img-supported('noext'))
 
 ; ---- f64 → 定点 ----
-r5 = f-to-fixed(100.0) == 10000 && f-to-fixed(-50.0) == -5000 && f-to-fixed(0.0) == 0
+r5 = core.f-to-fixed(100.0) == 10000 && core.f-to-fixed(-50.0) == -5000 && core.f-to-fixed(0.0) == 0
 
 ; ---- 缩放夹取 ----
-r6 = clamp-zoom(0.01) == 0.05 && clamp-zoom(99.0) == 20.0 && clamp-zoom(2.5) == 2.5
+r6 = core.clamp-zoom(0.01) == 0.05 && core.clamp-zoom(99.0) == 20.0 && core.clamp-zoom(2.5) == 2.5
 
 ; ---- contain 布局：800x600 放进 400x300，正好铺满 ----
-ax, ay, aw, ah = fit-rect(800, 600, 400, 300, 1.0, 0.0, 0.0, 0)
+ax, ay, aw, ah = core.fit-rect(800, 600, 400, 300, 1.0, 0.0, 0.0, 0)
 r7 = ax == 0 && ay == 0 && aw == 40000 && ah == 30000
 
 ; ---- 小图居中放大到适配边 ----
-bx, by, bw, bh = fit-rect(100, 100, 400, 300, 1.0, 0.0, 0.0, 0)
+bx, by, bw, bh = core.fit-rect(100, 100, 400, 300, 1.0, 0.0, 0.0, 0)
 r8 = bx == 5000 && by == 0 && bw == 30000 && bh == 30000
 
 ; ---- zoom=2：超出窗口，中心对齐 ----
-cx, cy, cw, ch = fit-rect(800, 600, 400, 300, 2.0, 0.0, 0.0, 0)
+cx, cy, cw, ch = core.fit-rect(800, 600, 400, 300, 2.0, 0.0, 0.0, 0)
 r9 = cx == -20000 && cy == -15000 && cw == 80000 && ch == 60000
 
 ; ---- 旋转 90°：外接盒宽高互换后重新居中 ----
-dx, dy, dw, dh = fit-rect(800, 600, 400, 300, 1.0, 0.0, 0.0, 1)
+dx, dy, dw, dh = core.fit-rect(800, 600, 400, 300, 1.0, 0.0, 0.0, 1)
 r10 = dx == 5000 && dy == -5000 && dw == 30000 && dh == 40000
 
 ; ---- noimg PNG 解码往返 ----
@@ -44,7 +44,7 @@ _ = mk.make-dir()
 img = image.new(4, 3, 3)
 saved = png.save('noview/tmp/noview-test.png', img)
 r11 = saved
-loaded = img-load('noview/tmp/noview-test.png')
+loaded = core.img-load('noview/tmp/noview-test.png')
 lok = 0
 lw = 0
 lh = 0
@@ -60,7 +60,7 @@ loaded: {
 r12 = lok == 1 && lw == 4 && lh == 3
 
 ; ---- 不支持的扩展名返回 nil ----
-bad = img-load('noview/tmp/definitely-missing.txt')
+bad = core.img-load('noview/tmp/definitely-missing.txt')
 bis = 0
 bad: {
     nil -> bis = 1
@@ -78,7 +78,7 @@ ia = image.new(2, 2, 3)
 _ = png.save('noview/tmp/noview-list/a.png', ia)
 _ = png.save('noview/tmp/noview-list/b.png', ia)
 _ = fs.write-file('noview/tmp/noview-list/c.txt', [])
-names = list-images('noview/tmp/noview-list')
+names = core.list-images('noview/tmp/noview-list')
 r14 = names.len() == 2
 n0 = ''
 nv0 = names.at(0)

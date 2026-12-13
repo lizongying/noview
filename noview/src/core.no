@@ -122,7 +122,7 @@ img-load-tex = (path str, tmp str) (tid i64) {
     low = path.to-lower()
     tid = 0
     (low.ends-with('.png')) -> {
-        tid = app-img-load(path)
+        tid = app.app-img-load(path)
         return
     }
     im = img-load(path)
@@ -130,7 +130,7 @@ img-load-tex = (path str, tmp str) (tid i64) {
         ok -> {
             saved = png.save(tmp, it)
             (saved) -> {
-                tid = app-img-load(tmp)
+                tid = app.app-img-load(tmp)
             }
         }
 
@@ -143,7 +143,7 @@ img-load-tex = (path str, tmp str) (tid i64) {
 thumb-make = (path str, tmp str, max-w i64, max-h i64) (tid i64) {
 
     ; 缓存命中：直接加载已生成的小 PNG，跳过解码+缩放（翻页回来更快）。
-    tid = app-img-load(tmp)
+    tid = app.app-img-load(tmp)
     (tid > 0) -> {
         return
     }
@@ -153,7 +153,7 @@ thumb-make = (path str, tmp str, max-w i64, max-h i64) (tid i64) {
             small = thumbnail(it, max-w, max-h)
             saved = png.save(tmp, small)
             (saved) -> {
-                tid = app-img-load(tmp)
+                tid = app.app-img-load(tmp)
             }
         }
 

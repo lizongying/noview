@@ -3,7 +3,7 @@ name: Test
 # noview CI：在 macOS runner 上跑 fmt / test / build / 无头冒烟。
 #
 # noview 依赖 noui（GUI shim，需 SDL3 + SDL3_ttf + clang）与 noimg（解码）。
-# 上游 release 尚未发齐 <tool>-ast.zip（nolang v0.4.42 缺 noui-ast.zip），
+# 上游 release 尚未发齐 <tool>-ast.zip，
 # 故 setup-deps 直接检出两个固定 tag 的源码，并改写 workspace.noml 指向本地覆写。
 # shim 静态库由 noui/build-shims.sh 在本机编译；测试与构建统一走 ccwrap.sh。
 
